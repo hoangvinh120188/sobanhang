@@ -19,9 +19,9 @@
   ],
   "vars": {
     // Mã ứng dụng Google (công khai, không phải bí mật). Lấy ở Google Cloud Console.
-    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_CLIENT_ID": "1063699477218-jlgmrekg12ldk6b161k6brjj9mr3f7i3.apps.googleusercontent.com",
     // Email Google của người được vào trang quản trị để kích hoạt, cách nhau bằng dấu phẩy
-    "ADMIN_EMAILS": "",
+    "ADMIN_EMAILS": "hoangvinh120188@gmail.com",
     "PRICE_MONTH": "25000",
     "PRICE_YEAR": "199000",
     "TRIAL_DAYS": "30",
