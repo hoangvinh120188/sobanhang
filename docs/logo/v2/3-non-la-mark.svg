@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Tang 1: Chop non la -->
+  <path d="M32 14C31.2 14 30.5 14.5 30.1 15.2L26 24C29.5 25.2 34.5 25.2 38 24L33.9 15.2C33.5 14.5 32.8 14 32 14Z" fill="#059669"/>
+  <!-- Tang 2: Vanh non / dong ke so thu nhat -->
+  <path d="M24.5 27.5C29 28.8 35 28.8 39.5 27.5L43.5 36C36.5 37.8 27.5 37.8 20.5 36L24.5 27.5Z" fill="#059669"/>
+  <!-- Tang 3: Day non / dong ke so thu hai -->
+  <path d="M19 39.5C25 41 39 41 45 39.5L49.5 48C39 50.8 25 50.8 14.5 48L19 39.5Z" fill="#059669"/>
+  <!-- Quai non lua do son truyen thong -->
+  <path d="M23 49.5C26 54.5 38 54.5 41 49.5" stroke="#C8102E" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+</svg>

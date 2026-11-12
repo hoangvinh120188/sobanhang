@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Nen app icon xanh brand-600 -->
+  <rect width="64" height="64" rx="14" fill="#059669"/>
+  <!-- Don ganh trang -->
+  <path d="M14 29C19.5 19.5 25.5 16 32 16C38.5 16 44.5 19.5 50 29" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  <!-- Day quang ganh trai -->
+  <line x1="18" y1="24" x2="18" y2="37" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Thung hang trai -->
+  <path d="M11 37H25C25 44 20 48 18 48C16 48 11 44 11 37Z" fill="#FFFFFF"/>
+  <!-- Dong tien vang tai loc thung phai -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M46 25C43.24 25 41 27.24 41 30C41 32.76 43.24 35 46 35C48.76 35 51 32.76 51 30C51 27.24 48.76 25 46 25ZM44.5 28.5H47.5V31.5H44.5V28.5Z" fill="#E8A317"/>
+  <!-- Day quang ganh phai -->
+  <line x1="46" y1="24" x2="46" y2="27" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Thung hang phai -->
+  <path d="M39 37H53C53 44 48 48 46 48C44 48 39 44 39 37Z" fill="#FFFFFF"/>
+</svg>

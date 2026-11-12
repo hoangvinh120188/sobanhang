@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Nen app icon bo goc chuan rx=14 -->
+  <rect width="64" height="64" rx="14" fill="#059669"/>
+  <!-- Than doc chu d - gay so trang tinh -->
+  <rect x="34" y="14" width="8" height="38" rx="3" fill="#FFFFFF"/>
+  <!-- Bung chu d - trang so khoi trang dac dinh lien than -->
+  <path d="M34 28H26C19.37 28 14 33.37 14 40C14 46.63 19.37 52 26 52H34V28Z" fill="#FFFFFF"/>
+  <!-- Khe gay so phan biet trang so va gay -->
+  <line x1="34" y1="29" x2="34" y2="51" stroke="#059669" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Hai dong ke ghi chep mau xanh ben trong trang so -->
+  <line x1="20" y1="36" x2="29" y2="36" stroke="#059669" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="20" y1="43" x2="27" y2="43" stroke="#059669" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Gach ngang chu d - dai danh dau trang vang nghe cat duoi en -->
+  <path d="M28.5 18H51L47 21L51 24H28.5C27.67 24 27 23.33 27 22.5V19.5C27 18.67 27.67 18 28.5 18Z" fill="#E8A317"/>
+</svg>

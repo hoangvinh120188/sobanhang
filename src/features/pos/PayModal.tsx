@@ -1,0 +1,186 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import QRCode from 'qrcode';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useSettings } from '../../db/hooks';
+import { db, type Order, type PaymentMethod } from '../../db/schema';
+import { cashSuggestions, vnd } from '../../domain/money';
+import { calcTotals, PAYMENT_LABELS, payOrder, saveOpenOrder } from '../../domain/order';
+import { sanitizeMemo } from '../../domain/vietqr';
+import { orderQrPayload } from '../../printing/receipt';
+import { toastError } from '../../ui/dialogs';
+import { MoneyInput } from '../../ui/inputs';
+import { Modal } from '../../ui/Modal';
+import { CustomerPicker } from '../customers/CustomerPicker';
+import { cartDraft, useCart } from './cartStore';
+
+export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o: Order) => void }) {
+  const settings = useSettings();
+  const cart = useCart();
+  const { total } = calcTotals(cart.items, cart.discount);
+  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [received, setReceived] = useState(0);
+  const [qr, setQr] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const customer = useLiveQuery(
+    async () => (cart.customerId ? ((await db.customers.get(cart.customerId)) ?? null) : null),
+    [cart.customerId],
+  );
+
+  const methods: PaymentMethod[] = settings.modules.debt ? ['cash', 'transfer', 'debt'] : ['cash', 'transfer'];
+  const orderCode = cart.orderCode;
+
+  // Chuyển khoản cần mã đơn để ghi vào nội dung, nên lưu đơn thành đơn chờ trước khi hiện QR.
+  useEffect(() => {
+    if (method !== 'transfer' || total <= 0) return;
+    let alive = true;
+    (async () => {
+      try {
+        let code = orderCode;
+        if (!code) {
+          const saved = await saveOpenOrder(cartDraft(useCart.getState()));
+          useCart.getState().markSaved(saved);
+          code = saved.code;
+        }
+        const payload = orderQrPayload({ total, code }, settings);
+        const url = payload ? await QRCode.toDataURL(payload, { width: 560, margin: 1 }) : '';
+        if (alive) setQr(url);
+      } catch (e) {
+        toastError(e);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [method, total, orderCode, settings]);
+
+  const confirm = async () => {
+    if (busy) return;
+    if (method === 'debt' && !cart.customerId) return setPicking(true);
+    setBusy(true);
+    try {
+      const order = await payOrder(cartDraft(useCart.getState()), {
+        method,
+        cashReceived: received >= total ? received : undefined,
+      });
+      cart.clear();
+      onPaid(order);
+    } catch (e) {
+      toastError(e);
+      setBusy(false);
+    }
+  };
+
+  const confirmText =
+    method === 'cash' ? 'Đã nhận tiền mặt' : method === 'transfer' ? 'Đã nhận chuyển khoản' : 'Ghi nợ cho khách';
+
+  return (
+    <>
+      <Modal
+        title="Thanh toán"
+        onClose={onClose}
+        footer={
+          <button className="btn-primary min-h-14 w-full text-lg" disabled={busy} onClick={confirm}>
+            {confirmText}
+          </button>
+        }
+      >
+        <div className="text-center">
+          <div className="text-sm text-stone-500">Khách cần trả</div>
+          <div className="text-4xl font-semibold text-brand-700 tabular-nums">{vnd(total)}</div>
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          {methods.map((m) => (
+            <button
+              key={m}
+              aria-pressed={method === m}
+              className={`chip min-h-12 flex-1 justify-center ${method === m ? 'chip-on' : ''}`}
+              onClick={() => setMethod(m)}
+            >
+              {PAYMENT_LABELS[m]}
+            </button>
+          ))}
+        </div>
+
+        {method === 'cash' && (
+          <div className="mt-4">
+            <span className="label">Khách đưa</span>
+            <div className="mb-2 flex flex-wrap gap-2">
+              {cashSuggestions(total).map((n) => (
+                <button
+                  key={n}
+                  className={`chip ${received === n ? 'chip-on' : ''}`}
+                  onClick={() => setReceived(n)}
+                >
+                  {vnd(n)}
+                </button>
+              ))}
+            </div>
+            <MoneyInput value={received} onChange={setReceived} placeholder="Nhập số khác" className="text-xl" />
+            {received > total && (
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-100 px-4 py-3 text-amber-900">
+                <span className="font-medium">Tiền thối lại</span>
+                <span className="text-2xl font-semibold tabular-nums">{vnd(received - total)}</span>
+              </div>
+            )}
+            {received > 0 && received < total && (
+              <p className="mt-2 text-sm text-red-600">Còn thiếu {vnd(total - received)}</p>
+            )}
+          </div>
+        )}
+
+        {method === 'transfer' && (
+          <div className="mt-4 text-center">
+            {qr ? (
+              <>
+                <img src={qr} alt="Mã QR chuyển khoản" className="mx-auto w-64 max-w-full rounded-xl" />
+                <div className="mt-1 font-semibold">{settings.bank.accountName}</div>
+                <div className="text-sm text-stone-600">
+                  STK {settings.bank.accountNo} · Nội dung: {sanitizeMemo(`DH ${orderCode}`)}
+                </div>
+                <p className="mt-2 text-sm text-stone-500">
+                  Xem điện thoại báo có tiền về rồi mới bấm xác nhận.
+                </p>
+              </>
+            ) : (
+              <div className="rounded-xl bg-stone-100 p-4 text-stone-600">
+                Chưa cài tài khoản ngân hàng nên chưa hiện mã QR.{' '}
+                <Link to="/settings" className="font-semibold text-brand-700 underline">
+                  Cài ngay
+                </Link>
+                <br />
+                Bạn vẫn có thể bấm xác nhận khi khách đã chuyển khoản.
+              </div>
+            )}
+          </div>
+        )}
+
+        {method === 'debt' && (
+          <div className="mt-4">
+            <span className="label">Khách ghi nợ</span>
+            <button className="btn-outline w-full justify-between" onClick={() => setPicking(true)}>
+              <span>{cart.customerName ?? 'Chọn khách hàng'}</span>
+              <span className="text-sm text-stone-500">Đổi</span>
+            </button>
+            {customer && (
+              <p className="mt-2 text-sm text-stone-600">
+                Đang nợ {vnd(customer.debt)} → sau đơn này: <b>{vnd(customer.debt + total)}</b>
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
+      {picking && (
+        <CustomerPicker
+          onClose={() => setPicking(false)}
+          onPick={(c) => {
+            cart.setCustomer({ id: c.id, name: c.name });
+            setPicking(false);
+          }}
+        />
+      )}
+    </>
+  );
+}

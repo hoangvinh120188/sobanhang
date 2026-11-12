@@ -1,0 +1,121 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-brand-800: #065f46;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-stone-100);
+  color: var(--color-stone-900);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+@layer components {
+  /* Tailwind v4 không cho @apply class tự đặt, nên phần chung khai báo cho cả nhóm */
+  .btn,
+  .btn-primary,
+  .btn-soft,
+  .btn-outline,
+  .btn-danger {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold transition select-none active:scale-[0.98] disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply bg-brand-600 text-white hover:bg-brand-700;
+  }
+  .btn-soft {
+    @apply bg-stone-200 text-stone-800 hover:bg-stone-300;
+  }
+  .btn-outline {
+    @apply border border-stone-300 bg-white text-stone-800 hover:bg-stone-50;
+  }
+  .btn-danger {
+    @apply bg-red-600 text-white hover:bg-red-700;
+  }
+  .btn-icon {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-stone-600 hover:bg-stone-200 active:scale-95;
+  }
+  .input {
+    @apply min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-200;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-stone-600;
+  }
+  .card {
+    @apply rounded-2xl bg-white shadow-sm ring-1 ring-stone-200;
+  }
+  .chip {
+    @apply inline-flex min-h-10 shrink-0 items-center rounded-full border border-stone-300 bg-white px-4 text-sm font-medium whitespace-nowrap text-stone-700;
+  }
+  .chip-on {
+    @apply border-brand-600 bg-brand-600 text-white;
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* In bill: chỉ in ảnh hóa đơn trong #print-area */
+#print-area {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 0;
+  }
+  body {
+    background: #fff;
+  }
+  #root {
+    display: none !important;
+  }
+  #print-area {
+    display: block;
+  }
+  #print-area img {
+    display: block;
+    width: 100%;
+  }
+}
+
+/* Trang công khai (giới thiệu, hướng dẫn cài, chính sách) */
+.public-font {
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Mép răng cưa của giấy bill, chỉ dùng ở tờ bill và thẻ giá sao lưu đám mây */
+.bill-edge {
+  --tooth: 12px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+}

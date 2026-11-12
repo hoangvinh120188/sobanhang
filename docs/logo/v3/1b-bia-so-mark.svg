@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Bia so dung mau xanh bo goc -->
+  <rect x="12" y="8" width="40" height="48" rx="6" fill="#059669"/>
+  <!-- Gay so ben trai sam mau -->
+  <path d="M20 8H18C14.69 8 12 10.69 12 14V50C12 53.31 14.69 56 18 56H20V8Z" fill="#047857"/>
+  <!-- Ba khoen so mau trang doc theo gay -->
+  <circle cx="16" cy="18" r="1.5" fill="#FFFFFF"/>
+  <circle cx="16" cy="32" r="1.5" fill="#FFFFFF"/>
+  <circle cx="16" cy="46" r="1.5" fill="#FFFFFF"/>
+  <!-- Than doc chu d - mau trang dam -->
+  <rect x="40" y="16" width="6" height="32" rx="2.5" fill="#FFFFFF"/>
+  <!-- Bung chu d - khoi trang dam ket hop lo khoet am ban mau xanh bia -->
+  <path d="M40 28H32C26.48 28 22 32.48 22 38C22 43.52 26.48 48 32 48H40V28Z" fill="#FFFFFF"/>
+  <!-- Lo khoet am ban ben trong bung chu d hien nen bia xanh -->
+  <path d="M40 33H33C30.24 33 28 35.24 28 38C28 40.76 30.24 43 33 43H40V33Z" fill="#059669"/>
+  <!-- Gach ngang chu d - vang nghe vat duoi en lech sang phai -->
+  <path d="M34 19.5H49L46 22L49 24.5H34C33.17 24.5 32.5 23.83 32.5 23V21C32.5 20.17 33.17 19.5 34 19.5Z" fill="#E8A317"/>
+</svg>

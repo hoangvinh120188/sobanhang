@@ -1,0 +1,34 @@
+{
+  // Phát hành lên Cloudflare: trang tĩnh (app) + máy chủ nhỏ cho sao lưu đám mây (/api/*).
+  // Chạy: npm run deploy  (cần `npx wrangler login` trước, chủ dự án tự đăng nhập)
+  "name": "sobanhang",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "so-ban-hang",
+      "database_id": "a69818f0-5410-4ef6-9c3b-e8f41720aa37",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Mã ứng dụng Google (công khai, không phải bí mật). Lấy ở Google Cloud Console.
+    "GOOGLE_CLIENT_ID": "",
+    // Email Google của người được vào trang quản trị để kích hoạt, cách nhau bằng dấu phẩy
+    "ADMIN_EMAILS": "",
+    "PRICE_MONTH": "25000",
+    "PRICE_YEAR": "199000",
+    "TRIAL_DAYS": "30",
+    // Tài khoản ngân hàng nhận tiền thuê bao (hiện mã QR cho chủ tiệm)
+    "PAY_BANK_BIN": "",
+    "PAY_ACCOUNT_NO": "",
+    "PAY_ACCOUNT_NAME": ""
+  }
+  // Bí mật SESSION_SECRET không ghi ở đây: npx wrangler secret put SESSION_SECRET
+}

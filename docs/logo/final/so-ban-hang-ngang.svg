@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64">
+  <defs><clipPath id="sbh-n"><rect x="4" y="4" width="56" height="56" rx="12"/></clipPath></defs>
+  <g clip-path="url(#sbh-n)">
+    <g transform="translate(4 4) scale(0.875)">
+      <rect width="64" height="64" fill="#059669"/>
+      <rect width="16" height="64" fill="#047857"/>
+      <circle cx="9" cy="20" r="2.4" fill="#fff"/>
+      <circle cx="9" cy="32" r="2.4" fill="#fff"/>
+      <circle cx="9" cy="44" r="2.4" fill="#fff"/>
+      <circle cx="33.5" cy="38.5" r="8.5" fill="none" stroke="#fff" stroke-width="7"/>
+      <rect x="40" y="11" width="7" height="39.5" rx="3.5" fill="#fff"/>
+      <path d="M35 15.5 H51 L48 18.25 L51 21 H35 a2.5 2.5 0 0 1 -2.5 -2.5 v-0.5 a2.5 2.5 0 0 1 2.5 -2.5 Z" fill="#E8A317"/>
+    </g>
+  </g>
+  <text x="72" y="35" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="22" font-weight="600" fill="#1c1917">Sổ Bán Hàng</text>
+  <text x="72" y="51" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="10.5" font-weight="500" fill="#78716c">Bán hàng không cần mạng</text>
+</svg>

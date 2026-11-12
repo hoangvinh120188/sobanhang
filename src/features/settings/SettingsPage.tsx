@@ -1,0 +1,182 @@
+import { saveSettings, useSettings } from '../../db/hooks';
+import { BUSINESS_LABELS, MODULE_PRESETS, type BusinessType, type Modules } from '../../db/schema';
+import { BANKS, bankReady } from '../../domain/vietqr';
+import { forgetPrinter } from '../../printing/escpos';
+import { confirmDialog, toast, toastError } from '../../ui/dialogs';
+import { Field, readImage, Toggle } from '../../ui/inputs';
+import { Page } from '../../ui/Layout';
+
+const MODULE_INFO: [keyof Modules, string, string][] = [
+  ['modifiers', 'Size, topping', 'Chọn size, thêm topping khi bấm món'],
+  ['tables', 'Bàn', 'Ghi đơn theo bàn, khách gọi thêm rồi tính tiền sau'],
+  ['stock', 'Tồn kho', 'Nhập hàng, trừ kho khi bán, báo sắp hết'],
+  ['barcode', 'Mã vạch', 'Quét mã vạch để thêm hàng vào đơn'],
+  ['debt', 'Khách ghi nợ', 'Bán chịu, theo dõi và thu nợ'],
+];
+
+export function SettingsPage() {
+  const s = useSettings();
+  const knownBank = BANKS.some((b) => b.bin === s.bank.bin);
+
+  const changeType = async (type: BusinessType) => {
+    if (type === s.businessType) return;
+    const ok = await confirmDialog({
+      title: `Đổi sang “${BUSINESS_LABELS[type]}”?`,
+      message: 'Các tính năng bên dưới sẽ bật/tắt theo loại hình mới. Dữ liệu không bị mất.',
+    });
+    if (ok) await saveSettings({ businessType: type, modules: { ...MODULE_PRESETS[type] } });
+  };
+
+  return (
+    <Page title="Cài đặt" back="/more">
+      <div className="flex flex-col gap-3">
+        <section className="card flex flex-col gap-3 p-4">
+          <h2 className="font-semibold">Thông tin tiệm (in trên hóa đơn)</h2>
+          <Field label="Tên tiệm">
+            <input className="input" defaultValue={s.shopName} onBlur={(e) => saveSettings({ shopName: e.target.value.trim() || s.shopName })} />
+          </Field>
+          <Field label="Địa chỉ">
+            <input className="input" defaultValue={s.address} onBlur={(e) => saveSettings({ address: e.target.value.trim() })} />
+          </Field>
+          <Field label="Số điện thoại">
+            <input className="input" inputMode="tel" defaultValue={s.phone} onBlur={(e) => saveSettings({ phone: e.target.value.trim() })} />
+          </Field>
+          <Field label="Lời chào cuối hóa đơn">
+            <input className="input" defaultValue={s.receiptFooter} onBlur={(e) => saveSettings({ receiptFooter: e.target.value.trim() })} />
+          </Field>
+          <div>
+            <span className="label">Logo</span>
+            <div className="flex items-center gap-3">
+              {s.logo && <img src={s.logo} alt="Logo" className="h-16 w-16 rounded-xl object-contain ring-1 ring-stone-200" />}
+              <label className="btn-outline cursor-pointer">
+                {s.logo ? 'Đổi logo' : 'Chọn logo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) readImage(file, 240).then((logo) => saveSettings({ logo }), toastError);
+                  }}
+                />
+              </label>
+              {s.logo && (
+                <button className="btn-soft" onClick={() => saveSettings({ logo: undefined })}>
+                  Bỏ
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="card flex flex-col gap-3 p-4">
+          <h2 className="font-semibold">Tài khoản nhận chuyển khoản</h2>
+          <p className="text-sm text-stone-500">
+            Để hiện mã QR đúng số tiền khi khách chuyển khoản. Thông tin chỉ lưu trên máy này.
+          </p>
+          <Field label="Ngân hàng">
+            <select
+              className="input"
+              value={knownBank ? s.bank.bin : s.bank.bin ? 'other' : ''}
+              onChange={(e) => saveSettings({ bank: { ...s.bank, bin: e.target.value === 'other' ? '0' : e.target.value } })}
+            >
+              <option value="">Chưa chọn</option>
+              {BANKS.map((b) => (
+                <option key={b.bin} value={b.bin}>
+                  {b.name}
+                </option>
+              ))}
+              <option value="other">Ngân hàng khác (nhập mã BIN)</option>
+            </select>
+          </Field>
+          {!knownBank && s.bank.bin !== '' && (
+            <Field label="Mã BIN ngân hàng (6 số)">
+              <input
+                className="input"
+                inputMode="numeric"
+                maxLength={6}
+                defaultValue={s.bank.bin === '0' ? '' : s.bank.bin}
+                onBlur={(e) => saveSettings({ bank: { ...s.bank, bin: e.target.value.trim() || '0' } })}
+              />
+            </Field>
+          )}
+          <Field label="Số tài khoản">
+            <input
+              className="input"
+              inputMode="numeric"
+              defaultValue={s.bank.accountNo}
+              onBlur={(e) => saveSettings({ bank: { ...s.bank, accountNo: e.target.value.replace(/\s/g, '') } })}
+            />
+          </Field>
+          <Field label="Tên chủ tài khoản">
+            <input
+              className="input uppercase"
+              defaultValue={s.bank.accountName}
+              onBlur={(e) => saveSettings({ bank: { ...s.bank, accountName: e.target.value.trim().toUpperCase() } })}
+            />
+          </Field>
+          <p className={`text-sm font-medium ${bankReady(s.bank) ? 'text-brand-700' : 'text-stone-500'}`}>
+            {bankReady(s.bank)
+              ? '✓ Đã đủ thông tin. Hãy bán thử một đơn chuyển khoản và quét mã bằng app ngân hàng để kiểm tra.'
+              : 'Chưa đủ thông tin để tạo mã QR.'}
+          </p>
+        </section>
+
+        <section className="card flex flex-col gap-3 p-4">
+          <h2 className="font-semibold">In hóa đơn</h2>
+          <div>
+            <span className="label">Khổ giấy máy in</span>
+            <div className="flex gap-2">
+              {([58, 80] as const).map((w) => (
+                <button
+                  key={w}
+                  className={`chip min-h-11 flex-1 justify-center ${s.paperWidth === w ? 'chip-on' : ''}`}
+                  onClick={() => saveSettings({ paperWidth: w })}
+                >
+                  {w} mm
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            className="btn-soft"
+            onClick={() => {
+              forgetPrinter();
+              toast('Lần in tới sẽ hỏi chọn lại máy in');
+            }}
+          >
+            Chọn lại máy in Bluetooth
+          </button>
+        </section>
+
+        <section className="card p-4">
+          <h2 className="font-semibold">Loại hình tiệm</h2>
+          <div className="mt-2 flex flex-col gap-2">
+            {(Object.keys(BUSINESS_LABELS) as BusinessType[]).map((t) => (
+              <button
+                key={t}
+                aria-pressed={s.businessType === t}
+                className={`min-h-12 rounded-xl border-2 px-4 text-left font-semibold ${s.businessType === t ? 'border-brand-600 bg-brand-50' : 'border-stone-200'}`}
+                onClick={() => changeType(t)}
+              >
+                {BUSINESS_LABELS[t]}
+              </button>
+            ))}
+          </div>
+          <h2 className="mt-5 font-semibold">Tính năng</h2>
+          <div className="divide-y divide-stone-100">
+            {MODULE_INFO.map(([key, label, hint]) => (
+              <Toggle
+                key={key}
+                label={label}
+                hint={hint}
+                checked={s.modules[key]}
+                onChange={(v) => saveSettings({ modules: { ...s.modules, [key]: v } })}
+              />
+            ))}
+          </div>
+        </section>
+      </div>
+    </Page>
+  );
+}

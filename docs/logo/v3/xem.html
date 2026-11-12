@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>so sánh 3 biến thể logo chữ đ - sổ bán hàng</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      background-color: #f5f5f4;
+      color: #1c1917;
+      line-height: 1.5;
+      padding: 16px 12px;
+    }
+    .wrapper {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    header {
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid #e7e5e4;
+    }
+    h1 {
+      font-size: 19px;
+      font-weight: 700;
+      color: #059669;
+      margin-bottom: 6px;
+    }
+    .subtitle {
+      font-size: 13px;
+      color: #78716c;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      border: 1px solid #e7e5e4;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #1c1917;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: #ecfdf5;
+      color: #047857;
+    }
+    .card-desc {
+      font-size: 13px;
+      color: #44403c;
+      background: #fafaf9;
+      padding: 10px 14px;
+      border-left: 3px solid #059669;
+      border-radius: 4px;
+    }
+    .preview-group {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .preview-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .preview-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #78716c;
+    }
+    .logo-box {
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .logo-box-white {
+      background: #ffffff;
+      border: 1px solid #e7e5e4;
+    }
+    .logo-box-green {
+      background: #059669;
+    }
+    .icon-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 20px;
+      padding: 16px;
+      background: #fafaf9;
+      border-radius: 8px;
+      border: 1px solid #e7e5e4;
+      overflow-x: auto;
+    }
+    .icon-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .icon-size-label {
+      font-size: 11px;
+      color: #78716c;
+      font-weight: 500;
+    }
+    .phone-screen {
+      background-color: #1c1917;
+      border-radius: 20px;
+      padding: 20px 16px;
+      border: 2px solid #292524;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .phone-status-bar {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #a8a29e;
+      padding: 0 4px;
+      user-select: none;
+    }
+    .phone-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+    .phone-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .phone-app-img {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    .phone-dummy-box {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      background-color: #292524;
+      border: 1px solid #44403c;
+    }
+    .phone-app-name {
+      font-size: 12px;
+      color: #ffffff;
+      margin-top: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 68px;
+    }
+    .phone-dummy-name {
+      font-size: 11px;
+      color: #78716c;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <header>
+      <h1>bảng so sánh 3 biến thể logo chữ đ</h1>
+      <p class="subtitle">dự án sổ bán hàng | đánh giá logo ngang, icon các cỡ và hiển thị trên màn hình chính điện thoại</p>
+    </header>
+
+    <!-- Bien the 1A: chu d la quyen so -->
+    <section class="card">
+      <div class="card-title">
+        <span>biến thể 1a: chữ đ là quyển sổ (ưu tiên)</span>
+        <span class="card-badge">gợi ý chọn</span>
+      </div>
+      <p class="card-desc">
+        thân dọc của chữ đ đóng vai trò gáy sổ, bụng tròn là khối trang sổ màu trắng có hai dòng kẻ ghi chép màu xanh. gạch ngang là dải ruy băng đánh dấu trang màu vàng nghệ cắt đuôi én lệch sang phải. một biểu tượng đọc ra cả chữ đ và quyển sổ ghi chép.
+      </p>
+
+      <div class="preview-group">
+        <div class="preview-row">
+          <span class="preview-label">logo ngang trên nền trắng</span>
+          <div class="logo-box logo-box-white">
+            <img src="1a-so-ngang.svg" alt="1a-so-ngang" style="max-width: 240px; width: 100%; height: auto;">
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">logo ngang trên nền xanh</span>
+          <div class="logo-box logo-box-green">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" style="max-width: 240px; width: 100%; height: auto;" fill="none">
+              <g transform="translate(6, 0)">
+                <rect x="34" y="14" width="8" height="38" rx="3" fill="#FFFFFF"/>
+                <path d="M34 28H26C19.37 28 14 33.37 14 40C14 46.63 19.37 52 26 52H34V28Z" fill="#FFFFFF"/>
+                <line x1="34" y1="29" x2="34" y2="51" stroke="#059669" stroke-width="1.8" stroke-linecap="round"/>
+                <line x1="20" y1="36" x2="29" y2="36" stroke="#059669" stroke-width="2.2" stroke-linecap="round"/>
+                <line x1="20" y1="43" x2="27" y2="43" stroke="#059669" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M28.5 18H51L47 21L51 24H28.5C27.67 24 27 23.33 27 22.5V19.5C27 18.67 27.67 18 28.5 18Z" fill="#E8A317"/>
+              </g>
+              <text x="68" y="36" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF">Sổ Bán Hàng</text>
+              <text x="68" y="50" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="9.5" font-weight="500" fill="#A7F3D0" letter-spacing="0.2px">Bán hàng không cần mạng</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">icon ứng dụng (128px, 48px, 16px)</span>
+          <div class="icon-row">
+            <div class="icon-item">
+              <img src="1a-so-icon.svg" alt="icon 128" width="128" height="128" style="display: block;">
+              <span class="icon-size-label">128px</span>
+            </div>
+            <div class="icon-item">
+              <img src="1a-so-icon.svg" alt="icon 48" width="48" height="48" style="display: block;">
+              <span class="icon-size-label">48px (điện thoại)</span>
+            </div>
+            <div class="icon-item">
+              <img src="1a-so-icon.svg" alt="icon 16" width="16" height="16" style="display: block;">
+              <span class="icon-size-label">16px (favicon)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">giả lập màn hình chính điện thoại</span>
+          <div class="phone-screen">
+            <div class="phone-status-bar">
+              <span>09:41</span>
+              <span>pin 98%</span>
+            </div>
+            <div class="phone-grid">
+              <div class="phone-item">
+                <img class="phone-app-img" src="1a-so-icon.svg" alt="sổ bán hàng">
+                <span class="phone-app-name">Sổ Bán Hàng</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">tin nhắn</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">danh bạ</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">cài đặt</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bien the 1B: chu d am ban tren bia so -->
+    <section class="card">
+      <div class="card-title">
+        <span>biến thể 1b: chữ đ âm bản trên bìa sổ</span>
+        <span class="card-badge">quyển sổ</span>
+      </div>
+      <p class="card-desc">
+        hình tượng quyển sổ tay đứng màu xanh với dải gáy sẫm màu và ba khoen sổ bên trái. chữ đ trắng đậm khoét giữa bìa sổ, gạch ngang màu vàng nghệ vát đuôi én cắt ngang thân dọc.
+      </p>
+
+      <div class="preview-group">
+        <div class="preview-row">
+          <span class="preview-label">logo ngang trên nền trắng</span>
+          <div class="logo-box logo-box-white">
+            <img src="1b-bia-so-ngang.svg" alt="1b-bia-so-ngang" style="max-width: 240px; width: 100%; height: auto;">
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">logo ngang trên nền xanh</span>
+          <div class="logo-box logo-box-green">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" style="max-width: 240px; width: 100%; height: auto;" fill="none">
+              <g transform="translate(6, 0)">
+                <rect x="12" y="8" width="40" height="48" rx="6" fill="#FFFFFF"/>
+                <path d="M20 8H18C14.69 8 12 10.69 12 14V50C12 53.31 14.69 56 18 56H20V8Z" fill="#047857"/>
+                <circle cx="16" cy="18" r="1.5" fill="#FFFFFF"/>
+                <circle cx="16" cy="32" r="1.5" fill="#FFFFFF"/>
+                <circle cx="16" cy="46" r="1.5" fill="#FFFFFF"/>
+                <rect x="40" y="16" width="6" height="32" rx="2.5" fill="#059669"/>
+                <path d="M40 28H32C26.48 28 22 32.48 22 38C22 43.52 26.48 48 32 48H40V28Z" fill="#059669"/>
+                <path d="M40 33H33C30.24 33 28 35.24 28 38C28 40.76 30.24 43 33 43H40V33Z" fill="#FFFFFF"/>
+                <path d="M34 19.5H49L46 22L49 24.5H34C33.17 24.5 32.5 23.83 32.5 23V21C32.5 20.17 33.17 19.5 34 19.5Z" fill="#E8A317"/>
+              </g>
+              <text x="68" y="36" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF">Sổ Bán Hàng</text>
+              <text x="68" y="50" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="9.5" font-weight="500" fill="#A7F3D0" letter-spacing="0.2px">Bán hàng không cần mạng</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">icon ứng dụng (128px, 48px, 16px)</span>
+          <div class="icon-row">
+            <div class="icon-item">
+              <img src="1b-bia-so-icon.svg" alt="icon 128" width="128" height="128" style="display: block;">
+              <span class="icon-size-label">128px</span>
+            </div>
+            <div class="icon-item">
+              <img src="1b-bia-so-icon.svg" alt="icon 48" width="48" height="48" style="display: block;">
+              <span class="icon-size-label">48px (điện thoại)</span>
+            </div>
+            <div class="icon-item">
+              <img src="1b-bia-so-icon.svg" alt="icon 16" width="16" height="16" style="display: block;">
+              <span class="icon-size-label">16px (favicon)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">giả lập màn hình chính điện thoại</span>
+          <div class="phone-screen">
+            <div class="phone-status-bar">
+              <span>09:41</span>
+              <span>pin 98%</span>
+            </div>
+            <div class="phone-grid">
+              <div class="phone-item">
+                <img class="phone-app-img" src="1b-bia-so-icon.svg" alt="sổ bán hàng">
+                <span class="phone-app-name">Sổ Bán Hàng</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">tin nhắn</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">danh bạ</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">cài đặt</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bien the 1C: chu d co VN -->
+    <section class="card">
+      <div class="card-title">
+        <span>biến thể 1c: chữ đ có nhãn VN</span>
+        <span class="card-badge">quốc gia</span>
+      </div>
+      <p class="card-desc">
+        chữ đ hình học phẳng với thân dọc vươn cao, gạch ngang vàng nghệ cắt ngang đoạn giữa thân nhô lên, kết hợp nhãn tròn chứa chữ VN ở góc dưới bên phải.
+      </p>
+
+      <div class="preview-group">
+        <div class="preview-row">
+          <span class="preview-label">logo ngang trên nền trắng</span>
+          <div class="logo-box logo-box-white">
+            <img src="1c-vn-ngang.svg" alt="1c-vn-ngang" style="max-width: 240px; width: 100%; height: auto;">
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">logo ngang trên nền xanh</span>
+          <div class="logo-box logo-box-green">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" style="max-width: 240px; width: 100%; height: auto;" fill="none">
+              <g transform="translate(6, 0)">
+                <rect x="34" y="14" width="8" height="38" rx="3" fill="#FFFFFF"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M34 28H26C19.37 28 14 33.37 14 40C14 46.63 19.37 52 26 52H34V47H26C22.13 47 19 43.87 19 40C19 36.13 22.13 33 26 33H34V28Z" fill="#FFFFFF"/>
+                <path d="M28.5 18H51L47 21L51 24H28.5C27.67 24 27 23.33 27 22.5V19.5C27 18.67 27.67 18 28.5 18Z" fill="#E8A317"/>
+                <circle cx="48" cy="46" r="8" fill="#E8A317"/>
+                <text x="48" y="48.5" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="6.5" font-weight="800" text-anchor="middle" fill="#1c1917">VN</text>
+              </g>
+              <text x="68" y="36" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF">Sổ Bán Hàng</text>
+              <text x="68" y="50" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="9.5" font-weight="500" fill="#A7F3D0" letter-spacing="0.2px">Bán hàng không cần mạng</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">icon ứng dụng (128px, 48px, 16px)</span>
+          <div class="icon-row">
+            <div class="icon-item">
+              <img src="1c-vn-icon.svg" alt="icon 128" width="128" height="128" style="display: block;">
+              <span class="icon-size-label">128px</span>
+            </div>
+            <div class="icon-item">
+              <img src="1c-vn-icon.svg" alt="icon 48" width="48" height="48" style="display: block;">
+              <span class="icon-size-label">48px (điện thoại)</span>
+            </div>
+            <div class="icon-item">
+              <img src="1c-vn-icon.svg" alt="icon 16" width="16" height="16" style="display: block;">
+              <span class="icon-size-label">16px (favicon)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-row">
+          <span class="preview-label">giả lập màn hình chính điện thoại</span>
+          <div class="phone-screen">
+            <div class="phone-status-bar">
+              <span>09:41</span>
+              <span>pin 98%</span>
+            </div>
+            <div class="phone-grid">
+              <div class="phone-item">
+                <img class="phone-app-img" src="1c-vn-icon.svg" alt="sổ bán hàng">
+                <span class="phone-app-name">Sổ Bán Hàng</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">tin nhắn</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">danh bạ</span>
+              </div>
+              <div class="phone-item">
+                <div class="phone-dummy-box"></div>
+                <span class="phone-dummy-name">cài đặt</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Nen app icon dong thoi la bia so mau xanh bo goc rx=14 -->
+  <rect width="64" height="64" rx="14" fill="#059669"/>
+  <!-- Gay so sam mau ben trai kem bo goc theo mep icon -->
+  <path d="M0 14C0 6.27 6.27 0 14 0H16V64H14C6.27 64 0 57.73 0 50V14Z" fill="#047857"/>
+  <!-- Ba khoen so mau trang doc theo gay -->
+  <circle cx="8" cy="18" r="2.2" fill="#FFFFFF"/>
+  <circle cx="8" cy="32" r="2.2" fill="#FFFFFF"/>
+  <circle cx="8" cy="46" r="2.2" fill="#FFFFFF"/>
+  <!-- Than doc chu d - khoi trang ro net tren bia so -->
+  <rect x="44" y="14" width="7" height="38" rx="3" fill="#FFFFFF"/>
+  <!-- Bung chu d - khoi trang dam ket hop khoet am ban hien mau bia xanh -->
+  <path d="M44 28H35C28.92 28 24 32.92 24 39C24 45.08 28.92 50 35 50H44V28Z" fill="#FFFFFF"/>
+  <!-- Khoet am ban ben trong bung chu d hien mau bia -->
+  <path d="M44 34H36C33.24 34 31 36.24 31 39C31 41.76 33.24 44 36 44H44V34Z" fill="#059669"/>
+  <!-- Gach ngang chu d - vang nghe vat duoi en lech sang phai -->
+  <path d="M37 18H58L54 21L58 24H37C36.17 24 35.5 23.33 35.5 22.5V19.5C35.5 18.67 36.17 18 37 18Z" fill="#E8A317"/>
+</svg>

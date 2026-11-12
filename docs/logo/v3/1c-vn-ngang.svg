@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" fill="none">
+  <!-- Bieu tuong 1C ben trai -->
+  <g transform="translate(6, 0)">
+    <rect x="34" y="14" width="8" height="38" rx="3" fill="#059669"/>
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M34 28H26C19.37 28 14 33.37 14 40C14 46.63 19.37 52 26 52H34V47H26C22.13 47 19 43.87 19 40C19 36.13 22.13 33 26 33H34V28Z" fill="#059669"/>
+    <path d="M28.5 18H51L47 21L51 24H28.5C27.67 24 27 23.33 27 22.5V19.5C27 18.67 27.67 18 28.5 18Z" fill="#E8A317"/>
+    <circle cx="48" cy="46" r="8" fill="#E8A317"/>
+    <text x="48" y="48.5" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="6.5" font-weight="800" text-anchor="middle" fill="#1c1917">VN</text>
+  </g>
+  <!-- Wordmark ben phai -->
+  <text x="68" y="36" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="20" font-weight="700" fill="#1c1917">Sổ Bán Hàng</text>
+  <text x="68" y="50" font-family="'Be Vietnam Pro', 'Inter', system-ui, sans-serif" font-size="9.5" font-weight="500" fill="#78716c" letter-spacing="0.2px">Bán hàng không cần mạng</text>
+</svg>

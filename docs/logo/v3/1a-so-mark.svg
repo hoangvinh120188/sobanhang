@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Than doc chu d - gay so ben phai -->
+  <rect x="34" y="14" width="8" height="38" rx="3" fill="#059669"/>
+  <!-- Bung chu d - khoi vien ngoai lien ket voi than -->
+  <path d="M34 28H26C19.37 28 14 33.37 14 40C14 46.63 19.37 52 26 52H34V28Z" fill="#059669"/>
+  <!-- Trang so am ban mau trang dac ben trong bung chu d -->
+  <path d="M34 32H26C21.58 32 18 35.58 18 40C18 44.42 21.58 48 26 48H34V32Z" fill="#FFFFFF"/>
+  <!-- Hai dong ke ghi chep mau xanh -->
+  <line x1="22" y1="37" x2="30" y2="37" stroke="#059669" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="22" y1="43" x2="28" y2="43" stroke="#059669" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Gach ngang chu d - dai danh dau trang vang nghe cat duoi en -->
+  <path d="M28.5 18H51L47 21L51 24H28.5C27.67 24 27 23.33 27 22.5V19.5C27 18.67 27.67 18 28.5 18Z" fill="#E8A317"/>
+</svg>

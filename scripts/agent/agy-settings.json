@@ -1,0 +1,1 @@
+{"permissions": {"allow": ["write_file(*)", "edit_file(*)", "command(npm run test)", "command(npm run build)", "command(node scripts/gen-icons.mjs)"]}}
