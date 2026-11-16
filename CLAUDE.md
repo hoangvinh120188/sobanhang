@@ -37,12 +37,14 @@ File này là quy ước làm việc của Claude trong dự án. Kế hoạch g
 - **Phân vai (chủ dự án chốt 12/11/2026):**
   - **Opus (cuộc chat chính) chỉ lên kế hoạch và kiểm tra kết quả**: viết đề bài rõ ràng, nghiệm thu (đọc thay đổi,
     chạy test + build, mở app ở khổ điện thoại), đọc từng dòng phần lõi. Chỉ tự sửa chỗ rất nhỏ.
-  - **Sonnet làm việc viết code bình thường**: giao bằng công cụ Agent (`model: sonnet`, chạy nền), đề bài ghi rõ
-    file, việc cần làm, quy tắc của CLAUDE.md, lệnh kiểm tra. Đây là yêu cầu thường trực của chủ dự án, không cần hỏi
-    lại mỗi lần. Việc không đụng file chung có thể chạy song song nhiều Sonnet.
-  - Lỗi Sonnet làm sai: trả lại Sonnet với lỗi cụ thể, tối đa 2 vòng, sau đó Opus tự sửa.
+  - **Gemini 4 Hydrogen (qua agy) làm việc viết code bình thường** (chủ dự án chốt 16/11/2026, thay Sonnet): giao
+    bằng file task + `scripts/agent/run-agy.sh TASK-xxx.md gemini-4-hydrogen-high` (chạy nền). Việc khó, nhiều file
+    dùng `gemini-4-hydrogen-xhigh`. Đề bài ghi rõ file, việc cần làm, quy tắc của CLAUDE.md, lệnh kiểm tra.
+  - **Hạn chế dùng Sonnet**: chỉ khi Hydrogen làm sai 2 vòng, hoặc phần lõi (`src/db/schema.ts`, `src/domain/`,
+    `src/backup/`, `worker/`, `migrations/`). Phần lõi Opus vẫn đọc từng dòng.
+  - Lỗi người viết code làm sai: trả lại với lỗi cụ thể, tối đa 2 vòng, sau đó Opus tự sửa.
 - **Không dùng Codex.**
-- **agy (Gemini 3.8 Flash) làm việc phụ** (chủ dự án chốt 12/11/2026): hình ảnh, logo, tìm kiếm tài liệu, tạo dữ liệu
+- **agy Gemini 3.8 Flash làm việc phụ** (chủ dự án chốt 12/11/2026): hình ảnh, logo, tìm kiếm tài liệu, tạo dữ liệu
   mẫu (seed), việc đơn giản. Không giao agy phần lõi (dữ liệu, tiền, kho, nợ, máy chủ). Quy tắc cho agy ở `AGY.md`.
   - Viết task ngắn từ `docs/tasks/_TEMPLATE.md` (mục tiêu, file cần đọc, phạm vi file, kết quả mong đợi cụ thể).
   - Chạy nền (Bash `run_in_background`): `scripts/agent/run-agy.sh TASK-001-<slug>.md [model]`. Mặc định

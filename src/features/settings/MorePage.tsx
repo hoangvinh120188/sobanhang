@@ -11,6 +11,7 @@ export function MorePage() {
   const m = settings.modules;
 
   const items: { to: string; label: string; hint: string; icon: IconName; show: boolean }[] = [
+    { to: '/tai-khoan', label: 'Tài khoản', hint: 'Gói, gia hạn, đăng xuất', icon: 'users', show: true },
     { to: '/inventory', label: 'Tồn kho', hint: 'Xem tồn, kiểm kê, hàng sắp hết', icon: 'box', show: m.stock },
     { to: '/purchase', label: 'Nhập hàng', hint: 'Ghi phiếu nhập, cộng vào kho', icon: 'truck', show: m.stock },
     { to: '/customers', label: 'Khách hàng & nợ', hint: 'Sổ nợ, thu nợ', icon: 'users', show: m.debt },

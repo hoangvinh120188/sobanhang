@@ -1,3 +1,4 @@
+import { useCloud } from '../../cloud/api';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -28,7 +29,8 @@ function FeatureList({ from, to }: { from: number; to: number }) {
 }
 
 export function LandingPage({ onboarded }: { onboarded: boolean }) {
-  const startTo = onboarded ? '/' : '/bat-dau';
+  const signedIn = useCloud((s) => s.signedIn);
+  const startTo = !signedIn ? '/dang-nhap' : onboarded ? '/' : '/bat-dau';
   const [imgOk, setImgOk] = useState(true);
   const [free, cloud] = INTRO.pricing;
 

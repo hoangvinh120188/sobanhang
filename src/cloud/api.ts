@@ -120,9 +120,11 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 
 const getJson = async <T>(path: string, init?: RequestInit) => (await apiFetch(path, init)).json() as Promise<T>;
 
-export async function loadConfig(): Promise<CloudConfig | null> {
+/** force: hỏi lại máy chủ khi lần trước không được (mất mạng). */
+export async function loadConfig(force = false): Promise<CloudConfig | null> {
   const cached = useCloud.getState().config;
-  if (cached) return cached;
+  if (cached && !force) return cached;
+  if (force) useCloud.setState({ config: undefined });
   let config: CloudConfig | null = null;
   try {
     const c = await getJson<CloudConfig>('/config');

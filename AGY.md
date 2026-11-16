@@ -18,6 +18,9 @@ thoại, không rành công nghệ. Vite + React + TypeScript + Tailwind v4, d�
 - **Dữ liệu mẫu (seed):** món, giá, danh mục giả nhưng giống thật của tiệm Việt Nam. Tiền là số nguyên VND, giá tròn
   nghìn. Theo đúng kiểu dữ liệu trong `src/db/schema.ts` và cách làm trong `src/db/seed.ts`.
 - **Việc đơn giản** task ghi rõ: sửa chữ, thêm một mục giao diện nhỏ.
+- **Viết code tính năng** (khi chạy bằng Gemini 4 Hydrogen): màn hình, trang, thành phần giao diện, nối dữ liệu có sẵn
+  qua `src/db/hooks.ts` và `src/cloud/api.ts`. Làm đúng mục "Phạm vi file". Thêm test Vitest cho hàm thuần mới viết.
+  Mục 3 vẫn áp dụng: không đụng phần lõi.
 
 ## 3. Việc agy KHÔNG làm
 

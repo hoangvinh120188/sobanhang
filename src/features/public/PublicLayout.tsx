@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useCloud } from '../../cloud/api';
 import { BTN_PRIMARY_SM } from './styles';
 
 const BASE_TITLE = 'Sổ Bán Hàng';
@@ -14,6 +15,7 @@ export function PublicLayout({
   children: ReactNode;
 }) {
   const [scrolled, setScrolled] = useState(false);
+  const signedIn = useCloud((s) => s.signedIn);
 
   useEffect(() => {
     document.title = title ? `${title} – ${BASE_TITLE}` : BASE_TITLE;
@@ -44,8 +46,8 @@ export function PublicLayout({
             >
               Hướng dẫn cài
             </Link>
-            <Link to={onboarded ? '/' : '/bat-dau'} className={BTN_PRIMARY_SM}>
-              {onboarded ? 'Vào app' : 'Dùng ngay'}
+            <Link to={!signedIn ? '/dang-nhap' : onboarded ? '/' : '/bat-dau'} className={BTN_PRIMARY_SM}>
+              {signedIn && onboarded ? 'Vào app' : 'Dùng ngay'}
             </Link>
           </div>
         </div>

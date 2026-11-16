@@ -3,6 +3,10 @@ import { useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { AdminPage } from './cloud/AdminPage';
+import { useCloud } from './cloud/api';
+import { AccountPage } from './features/auth/AccountPage';
+import { entryStage } from './features/auth/gate';
+import { LoginPage } from './features/auth/LoginPage';
 import { SettingsContext } from './db/hooks';
 import { db } from './db/schema';
 import { CustomersPage } from './features/customers/CustomersPage';
@@ -44,6 +48,7 @@ function UpdateBanner() {
 
 export function App() {
   // undefined: đang đọc; null: máy mới chưa thiết lập
+  const signedIn = useCloud((s) => s.signedIn);
   const settings = useLiveQuery(async () => (await db.settings.get('main')) ?? null);
 
   useEffect(() => {
@@ -54,6 +59,7 @@ export function App() {
   if (settings === undefined) return null;
 
   const onboarded = !!settings?.onboarded;
+  const stage = entryStage({ signedIn, onboarded });
 
   const publicRoutes = (
     <>
@@ -66,10 +72,11 @@ export function App() {
   return (
     <>
       <HashRouter>
-        {settings?.onboarded ? (
+        {stage === 'app' && settings ? (
           <SettingsContext.Provider value={settings}>
             <Routes>
               {publicRoutes}
+              <Route path="dang-nhap" element={<Navigate to="/" replace />} />
               <Route element={<Shell />}>
                 <Route index element={<PosPage />} />
                 <Route path="orders" element={<OrdersPage />} />
@@ -82,15 +89,25 @@ export function App() {
                 <Route path="tables" element={<TablesPage />} />
                 <Route path="cash" element={<CashPage />} />
                 <Route path="backup" element={<BackupPage />} />
+                <Route path="tai-khoan" element={<AccountPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="admin" element={<AdminPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>
           </SettingsContext.Provider>
+        ) : stage === 'login' ? (
+          <Routes>
+            {publicRoutes}
+            <Route path="dang-nhap" element={<LoginPage onboarded={onboarded} />} />
+            <Route path="/" element={<Navigate to={isInstalled() ? '/dang-nhap' : '/gioi-thieu'} replace />} />
+            <Route path="*" element={<Navigate to="/dang-nhap" replace />} />
+          </Routes>
         ) : (
           <Routes>
             {publicRoutes}
+            {/* Vừa đăng nhập xong: vào thẳng bước thiết lập tiệm, kể cả khi mở bằng trình duyệt chưa cài app */}
+            <Route path="dang-nhap" element={<Navigate to="/bat-dau" replace />} />
             <Route path="/" element={isInstalled() ? <Onboarding /> : <Navigate to="/gioi-thieu" replace />} />
             <Route path="bat-dau" element={<Onboarding />} />
             <Route path="*" element={<Navigate to="/" replace />} />
