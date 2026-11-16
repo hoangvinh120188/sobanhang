@@ -28,6 +28,13 @@ export function CashPage() {
   const remove = async (e: CashEntry) => {
     if (!(await confirmDialog({ title: 'Xóa khoản này?', okText: 'Xóa', danger: true }))) return;
     await db.cashEntries.update(e.id, { deletedAt: Date.now(), updatedAt: Date.now() });
+    const name = e.note || `${e.type === 'out' ? 'Chi' : 'Thu'} ${vnd(e.amount)}`;
+    toast(`Đã xóa “${name}”`, 'ok', {
+      label: 'Hoàn tác',
+      run: async () => {
+        await db.cashEntries.update(e.id, { deletedAt: undefined, updatedAt: Date.now() });
+      },
+    });
   };
 
   return (

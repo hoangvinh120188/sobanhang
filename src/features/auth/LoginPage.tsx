@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { loadConfig, useCloud } from '../../cloud/api';
 import { GoogleButton } from '../../cloud/GoogleButton';
+import { InstallBar } from '../settings/InstallBar';
 
 export function LoginPage({ onboarded }: { onboarded: boolean }) {
   const config = useCloud((s) => s.config);
@@ -70,6 +71,7 @@ export function LoginPage({ onboarded }: { onboarded: boolean }) {
           Xem giới thiệu
         </Link>
       </p>
+      <InstallBar />
     </div>
   );
 }

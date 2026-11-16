@@ -23,6 +23,7 @@ import { ProductsPage } from './features/products/ProductsPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { BackupPage } from './features/settings/BackupPage';
 import { CashPage } from './features/settings/CashPage';
+import { DisplayPage } from './features/settings/DisplayPage';
 import { MorePage } from './features/settings/MorePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { TablesPage } from './features/settings/TablesPage';
@@ -90,6 +91,7 @@ export function App() {
                 <Route path="cash" element={<CashPage />} />
                 <Route path="backup" element={<BackupPage />} />
                 <Route path="tai-khoan" element={<AccountPage />} />
+                <Route path="hien-thi" element={<DisplayPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="admin" element={<AdminPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

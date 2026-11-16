@@ -43,7 +43,7 @@ button:disabled {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold transition select-none active:scale-[0.98] disabled:opacity-40;
   }
   .btn-primary {
-    @apply bg-brand-600 text-white hover:bg-brand-700;
+    @apply min-h-14 bg-brand-600 text-white hover:bg-brand-700;
   }
   .btn-soft {
     @apply bg-stone-200 text-stone-800 hover:bg-stone-300;
@@ -118,4 +118,82 @@ button:disabled {
   --tooth: 12px;
   mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
   -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+}
+
+/* Tùy chỉnh chữ và màu theo người dùng (thuộc tính gắn trên <html>) */
+html[data-size='vua'] {
+  font-size: 100%;
+}
+html[data-size='lon'] {
+  font-size: 112.5%;
+}
+html[data-size='rat-lon'] {
+  font-size: 125%;
+}
+html[data-size='cuc-lon'] {
+  font-size: 140%;
+}
+
+html[data-weight='dam'] {
+  --font-weight-normal: 500;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+}
+html[data-weight='dam'] body {
+  font-weight: 500;
+}
+
+html[data-font='be-vietnam'] body {
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html[data-accent='xanh-duong'] {
+  --color-brand-50: oklch(97% 0.014 254.604);
+  --color-brand-100: oklch(93.2% 0.032 255.585);
+  --color-brand-200: oklch(88.2% 0.059 254.128);
+  --color-brand-500: oklch(62.3% 0.214 259.815);
+  --color-brand-600: oklch(54.6% 0.245 262.881);
+  --color-brand-700: oklch(48.8% 0.243 264.376);
+  --color-brand-800: oklch(42.4% 0.199 265.638);
+}
+
+html[data-accent='cam'] {
+  --color-brand-50: oklch(98% 0.016 73.684);
+  --color-brand-100: oklch(95.4% 0.038 75.164);
+  --color-brand-200: oklch(90.1% 0.076 70.697);
+  --color-brand-500: oklch(70.5% 0.213 47.604);
+  --color-brand-600: oklch(64.6% 0.222 41.116);
+  --color-brand-700: oklch(55.3% 0.195 38.402);
+  --color-brand-800: oklch(47% 0.157 37.304);
+}
+
+html[data-accent='do'] {
+  --color-brand-50: oklch(97.1% 0.013 17.38);
+  --color-brand-100: oklch(93.6% 0.032 17.717);
+  --color-brand-200: oklch(88.5% 0.062 18.334);
+  --color-brand-500: oklch(63.7% 0.237 25.331);
+  --color-brand-600: oklch(57.7% 0.245 27.325);
+  --color-brand-700: oklch(50.5% 0.213 27.518);
+  --color-brand-800: oklch(44.4% 0.177 26.899);
+}
+
+html[data-accent='tim'] {
+  --color-brand-50: oklch(96.9% 0.016 293.756);
+  --color-brand-100: oklch(94.3% 0.029 294.588);
+  --color-brand-200: oklch(89.4% 0.057 293.283);
+  --color-brand-500: oklch(60.6% 0.25 292.717);
+  --color-brand-600: oklch(54.1% 0.281 293.009);
+  --color-brand-700: oklch(49.1% 0.27 292.581);
+  --color-brand-800: oklch(43.2% 0.232 292.759);
+}
+
+html[data-contrast='1'] {
+  --color-stone-200: oklch(80% 0.006 56);
+  --color-stone-300: oklch(68% 0.008 56);
+  --color-stone-400: oklch(44.4% 0.011 73.639);
+  --color-stone-500: oklch(37.4% 0.01 67.558);
+  --color-stone-600: oklch(26.8% 0.007 34.298);
+}
+html[data-contrast='1'] body {
+  background: #fff;
 }

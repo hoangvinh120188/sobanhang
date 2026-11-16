@@ -1,17 +1,22 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useSettings } from '../../db/hooks';
 import { BUSINESS_LABELS } from '../../db/schema';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Page } from '../../ui/Layout';
+import { GUIDE_DONE_KEY } from '../pos/FirstGuide';
 import { isInstalled, isIOS, promptInstall, useInstall } from './install';
 
 export function MorePage() {
   const settings = useSettings();
+  const navigate = useNavigate();
   const installEvent = useInstall((s) => s.event);
   const m = settings.modules;
 
   const items: { to: string; label: string; hint: string; icon: IconName; show: boolean }[] = [
+    { to: '/products', label: 'Hàng hóa', hint: 'Món, giá, danh mục', icon: 'box', show: true },
+    { to: '/reports', label: 'Báo cáo', hint: 'Tiền hôm nay, lãi, món bán chạy', icon: 'chart', show: m.debt },
     { to: '/tai-khoan', label: 'Tài khoản', hint: 'Gói, gia hạn, đăng xuất', icon: 'users', show: true },
+    { to: '/hien-thi', label: 'Chữ và màu', hint: 'Cỡ chữ, độ đậm, màu', icon: 'edit', show: true },
     { to: '/inventory', label: 'Tồn kho', hint: 'Xem tồn, kiểm kê, hàng sắp hết', icon: 'box', show: m.stock },
     { to: '/purchase', label: 'Nhập hàng', hint: 'Ghi phiếu nhập, cộng vào kho', icon: 'truck', show: m.stock },
     { to: '/customers', label: 'Khách hàng & nợ', hint: 'Sổ nợ, thu nợ', icon: 'users', show: m.debt },
@@ -68,6 +73,27 @@ export function MorePage() {
               <Icon name="right" size={18} className="text-stone-400" />
             </Link>
           ))}
+        <button
+          type="button"
+          className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
+          onClick={() => {
+            try {
+              localStorage.removeItem(GUIDE_DONE_KEY);
+            } catch {
+              // Bỏ qua khi trình duyệt chặn lưu trữ cục bộ
+            }
+            navigate('/');
+          }}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700">
+            <Icon name="check" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Xem lại hướng dẫn</span>
+            <span className="block truncate text-sm text-stone-500">3 bước bán hàng</span>
+          </span>
+          <Icon name="right" size={18} className="text-stone-400" />
+        </button>
       </div>
       <p className="mt-4 text-center text-xs text-stone-400">Sổ Bán Hàng · phiên bản {__APP_VERSION__}</p>
     </Page>

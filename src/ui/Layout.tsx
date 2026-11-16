@@ -4,15 +4,9 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useCloud } from '../cloud/api';
 import { useSettings } from '../db/hooks';
 import { db } from '../db/schema';
-import { Icon, type IconName } from './Icon';
-
-const NAV: { to: string; label: string; icon: IconName }[] = [
-  { to: '/', label: 'Bán hàng', icon: 'cart' },
-  { to: '/orders', label: 'Đơn hàng', icon: 'receipt' },
-  { to: '/products', label: 'Hàng hóa', icon: 'box' },
-  { to: '/reports', label: 'Báo cáo', icon: 'chart' },
-  { to: '/more', label: 'Thêm', icon: 'menu' },
-];
+import { InstallReminder } from '../features/settings/InstallBar';
+import { Icon } from './Icon';
+import { navItems } from './navItems';
 
 const WEEK = 7 * 24 * 3600 * 1000;
 
@@ -33,25 +27,27 @@ function BackupReminder() {
 }
 
 export function Shell() {
+  const items = navItems(useSettings().modules);
   return (
     <div className="flex h-full flex-col md:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <InstallReminder />
         <BackupReminder />
         <main className="min-h-0 flex-1">
           <Outlet />
         </main>
       </div>
       <nav className="pb-safe flex shrink-0 border-t border-stone-200 bg-white md:order-first md:w-20 md:flex-col md:border-t-0 md:border-r md:pt-2">
-        {NAV.map((n) => (
+        {items.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
             end={n.to === '/'}
             className={({ isActive }) =>
-              `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold md:flex-none md:py-3 ${isActive ? 'text-brand-700' : 'text-stone-500'}`
+              `flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-xs leading-tight font-semibold md:flex-none md:py-3 ${isActive ? 'text-brand-700' : 'text-stone-500'}`
             }
           >
-            <Icon name={n.icon} />
+            <Icon name={n.icon} size={26} />
             {n.label}
           </NavLink>
         ))}

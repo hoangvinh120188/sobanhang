@@ -68,6 +68,12 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
     });
     if (!ok) return;
     await db.products.update(product.id, { deletedAt: Date.now(), updatedAt: Date.now() });
+    toast(`Đã xóa “${product.name}”`, 'ok', {
+      label: 'Hoàn tác',
+      run: async () => {
+        await db.products.update(product.id, { deletedAt: undefined, updatedAt: Date.now() });
+      },
+    });
     onClose();
   };
 

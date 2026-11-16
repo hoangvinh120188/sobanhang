@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useCloud } from '../../cloud/api';
+import { InstallBar } from '../settings/InstallBar';
 import { BTN_PRIMARY_SM } from './styles';
 
 const BASE_TITLE = 'Sổ Bán Hàng';
@@ -72,6 +73,7 @@ export function PublicLayout({
           <p>© 2026 Sổ Bán Hàng</p>
         </div>
       </footer>
+      <InstallBar />
     </div>
   );
 }

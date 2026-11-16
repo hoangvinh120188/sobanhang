@@ -7,10 +7,16 @@ interface ConfirmOpts {
   danger?: boolean;
 }
 
+export interface ToastAction {
+  label: string;
+  run: () => void | Promise<void>;
+}
+
 interface Toast {
   id: number;
   text: string;
   kind: 'ok' | 'error';
+  action?: ToastAction;
 }
 
 interface DialogState {
@@ -26,10 +32,13 @@ export function confirmDialog(opts: ConfirmOpts): Promise<boolean> {
 }
 
 let toastId = 0;
-export function toast(text: string, kind: Toast['kind'] = 'ok') {
+export function toast(text: string, kind: Toast['kind'] = 'ok', action?: ToastAction) {
   const id = ++toastId;
-  useDialogs.setState((s) => ({ toasts: [...s.toasts, { id, text, kind }] }));
-  setTimeout(() => useDialogs.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 2800);
+  useDialogs.setState((s) => ({ toasts: [...s.toasts, { id, text, kind, action }] }));
+  setTimeout(
+    () => useDialogs.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+    action ? 6000 : 2800,
+  );
 }
 
 /** Báo lỗi từ một thao tác bất đồng bộ. */
@@ -42,6 +51,16 @@ export function DialogHost() {
   const close = (ok: boolean) => {
     confirm?.resolve(ok);
     useDialogs.setState({ confirm: undefined });
+  };
+  const runAction = async (t: Toast) => {
+    if (!t.action) return;
+    useDialogs.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) }));
+    try {
+      await t.action.run();
+      toast('Đã lấy lại');
+    } catch (e) {
+      toastError(e);
+    }
   };
   return (
     <>
@@ -66,9 +85,18 @@ export function DialogHost() {
           <div
             key={t.id}
             role="status"
-            className={`rounded-full px-4 py-2 text-sm font-semibold text-white shadow-lg ${t.kind === 'error' ? 'bg-red-600' : 'bg-stone-900'}`}
+            className={`max-w-full text-sm font-semibold text-white shadow-lg ${t.kind === 'error' ? 'bg-red-600' : 'bg-stone-900'} ${t.action ? 'pointer-events-auto flex items-center gap-2 rounded-2xl py-1 pr-2 pl-4' : 'rounded-full px-4 py-2'}`}
           >
-            {t.text}
+            <span className="min-w-0 flex-1 break-words">{t.text}</span>
+            {t.action && (
+              <button
+                type="button"
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-bold whitespace-nowrap ${t.kind === 'error' ? 'bg-white/20 text-white' : 'text-brand-200 hover:bg-white/10 active:bg-white/20'}`}
+                onClick={() => runAction(t)}
+              >
+                {t.action.label}
+              </button>
+            )}
           </div>
         ))}
       </div>

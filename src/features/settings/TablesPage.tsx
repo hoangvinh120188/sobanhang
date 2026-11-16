@@ -22,6 +22,12 @@ export function TablesPage() {
     if (openOrders.some((o) => o.tableId === id)) return toast('Bàn đang có đơn chưa thanh toán', 'error');
     if (!(await confirmDialog({ title: `Xóa “${tableName}”?`, okText: 'Xóa', danger: true }))) return;
     await db.diningTables.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
+    toast(`Đã xóa “${tableName}”`, 'ok', {
+      label: 'Hoàn tác',
+      run: async () => {
+        await db.diningTables.update(id, { deletedAt: undefined, updatedAt: Date.now() });
+      },
+    });
   };
 
   return (

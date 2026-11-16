@@ -126,9 +126,24 @@ function CategoryForm({ category, onClose }: { category?: Category; onClose: () 
       danger: true,
     });
     if (!ok) return;
+    const productIds: string[] = [];
     await db.transaction('rw', db.categories, db.products, async () => {
       await db.categories.update(category.id, { deletedAt: Date.now(), updatedAt: Date.now() });
+      const inCat = await db.products.where('categoryId').equals(category.id).toArray();
+      for (const p of inCat) productIds.push(p.id);
       await db.products.where('categoryId').equals(category.id).modify({ categoryId: undefined, updatedAt: Date.now() });
+    });
+    toast(`Đã xóa “${category.name}”`, 'ok', {
+      label: 'Hoàn tác',
+      run: async () => {
+        const now = Date.now();
+        await db.transaction('rw', db.categories, db.products, async () => {
+          await db.categories.update(category.id, { deletedAt: undefined, updatedAt: now });
+          if (productIds.length > 0) {
+            await db.products.where('id').anyOf(productIds).modify({ categoryId: category.id, updatedAt: now });
+          }
+        });
+      },
     });
     onClose();
   };

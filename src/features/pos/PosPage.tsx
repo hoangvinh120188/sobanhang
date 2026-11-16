@@ -12,6 +12,7 @@ import { Modal } from '../../ui/Modal';
 import { BarcodeScanner, scannerSupported } from './BarcodeScanner';
 import { CartPanel } from './CartPanel';
 import { cartCount, useCart } from './cartStore';
+import { FirstGuide, isGuideDone } from './FirstGuide';
 import { ModifierPicker } from './ModifierPicker';
 import { OpenOrdersModal } from './OpenOrdersModal';
 import { PayModal } from './PayModal';
@@ -33,6 +34,7 @@ export function PosPage() {
   const [showPay, setShowPay] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [receipt, setReceipt] = useState<Order | null>(null);
+  const [showGuide, setShowGuide] = useState(() => !isGuideDone());
 
   const qtyByProduct = useMemo(() => {
     const m = new Map<string, number>();
@@ -224,6 +226,7 @@ export function PosPage() {
       )}
       {scanning && <BarcodeScanner onDetect={addByBarcode} onClose={() => setScanning(false)} />}
       {receipt && <ReceiptModal order={receipt} title="Đã thanh toán" onClose={() => setReceipt(null)} />}
+      {showGuide && <FirstGuide onDone={() => setShowGuide(false)} />}
     </div>
   );
 }

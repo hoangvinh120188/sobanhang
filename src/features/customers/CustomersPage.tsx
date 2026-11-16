@@ -122,6 +122,12 @@ function CustomerDetail({ customerId, onClose }: { customerId: string; onClose: 
     if (customer.debt !== 0) return toast('Khách còn nợ, chưa xóa được', 'error');
     if (!(await confirmDialog({ title: `Xóa khách “${customer.name}”?`, okText: 'Xóa', danger: true }))) return;
     await db.customers.update(customer.id, { deletedAt: Date.now(), updatedAt: Date.now() });
+    toast(`Đã xóa “${customer.name}”`, 'ok', {
+      label: 'Hoàn tác',
+      run: async () => {
+        await db.customers.update(customer.id, { deletedAt: undefined, updatedAt: Date.now() });
+      },
+    });
     onClose();
   };
 

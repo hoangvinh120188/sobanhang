@@ -5,6 +5,8 @@ import { seedSampleData } from '../../db/seed';
 import { parseBackup, restoreBackup } from '../../backup/backup';
 import { CloudRestore } from '../../cloud/CloudRestore';
 import { toastError } from '../../ui/dialogs';
+import { SIZE_OPTIONS, useDisplay } from '../../ui/display';
+import { Icon } from '../../ui/Icon';
 import { Field, Toggle } from '../../ui/inputs';
 
 const HINTS: Record<BusinessType, string> = {
@@ -19,6 +21,8 @@ export function Onboarding() {
   const [sample, setSample] = useState(true);
   const [busy, setBusy] = useState(false);
   const [cloud, setCloud] = useState(false);
+  const size = useDisplay((s) => s.prefs.size);
+  const setPrefs = useDisplay((s) => s.setPrefs);
 
   const start = async () => {
     setBusy(true);
@@ -63,6 +67,30 @@ export function Onboarding() {
             onChange={(e) => setShopName(e.target.value)}
           />
         </Field>
+
+        <div>
+          <span className="label">Cỡ chữ</span>
+          <div className="grid grid-cols-2 gap-2">
+            {SIZE_OPTIONS.map((o) => {
+              const active = size === o.value;
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setPrefs({ size: o.value })}
+                  className={`relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-2 py-2 ${active ? 'border-brand-600 bg-brand-50' : 'border-stone-200'}`}
+                >
+                  <span style={{ fontSize: o.samplePx }} className="leading-tight font-semibold">
+                    Aa
+                  </span>
+                  <span className="text-sm font-medium">{o.label}</span>
+                  {active && <Icon name="check" size={18} className="absolute top-2 right-2 text-brand-700" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div>
           <span className="label">Tiệm của bạn bán gì?</span>
