@@ -1,0 +1,50 @@
+# Các máy trạng thái trong app
+
+Mỗi mục: các trạng thái, luật nằm ở đâu, điều không được phá. Sửa luật thì sửa đúng file nêu ở đây và chạy test của nó.
+Đừng thêm `if (status === ...)` rải rác ở giao diện; hỏi hàm luật.
+
+## 1. Cửa vào app — `src/features/auth/gate.ts` (`entryStage`, có test)
+
+`login` → `pin-setup` → `setup` → `app`. Đầu vào: `signedIn` (máy đã đăng nhập Google, chưa tự đăng xuất),
+`hasPin`, `settings.onboarded`. `App.tsx` chỉ chọn bộ route theo kết quả.
+
+- `signedIn` **khác** `session`: hết phiên đăng nhập (401) chỉ làm mất `session` (không sao lưu được), **không** đá
+  ra khỏi app. Chỉ `logout()` (chủ tiệm tự đăng xuất, Quên PIN, xoá tài khoản) mới về `login`. Xem mục 4.
+
+## 2. Khoá PIN — `src/features/auth/pin.ts` (có test)
+
+`mở` ↔ `khoá` (sau 5 phút không mở app, `shouldLock`). Sai 5 lần → chờ 30 giây (`failState`, `registerFail`).
+`sellFree` bật thì khi khoá vẫn bán được, chỉ khoá các trang quản lý (`guard` trong `App.tsx`).
+Dữ liệu PIN ở localStorage, không vào file sao lưu.
+
+## 3. Đơn hàng — `src/domain/orderState.ts` (`orderPhase`, `ORDER_ACTIONS`, `canDo`, có test)
+
+```
+open ──pay──▶ paid                       (bán thường)
+open ──pay──▶ waiting ──serve──▶ served  (bán theo số, serve/unserve qua lại)
+open ──merge(nguồn)──▶ merged
+open | paid | waiting | served ──cancel──▶ cancelled   (đã thanh toán thì hoàn kho, hoàn nợ)
+```
+Chỉ `open` được sửa, báo bếp, chuyển/gộp/tách bàn. Thực hiện chuyển: `order.ts` (pay, cancel), `table.ts`
+(move, merge, split, kitchen), `serving.ts` (serve). Trừ kho chỉ khi `pay`, trong cùng transaction.
+`sentQty` trên từng món = số đã báo bếp; `kitchenLines` tính phần chênh lệch.
+
+## 4. Đăng nhập đám mây — `src/cloud/api.ts` (`useCloud`)
+
+- `config`: `undefined` (chưa hỏi) | `null` (không có máy chủ / mất mạng) | có giá trị.
+- `session`: có token. Máy chủ cấp token mới mỗi lần `GET /api/me`, nên dùng đều thì phiên không hết.
+  401 → `dropSession()`; 403 (tài khoản bị khoá) → chỉ báo lỗi.
+- Thuê bao: `worker/sub.ts` (`isActive`, `extend`): dùng thử → đã trả → hết hạn; hết hạn vẫn lấy lại được bản cũ.
+
+## 5. Tự sao lưu đám mây — `src/cloud/cloudBackup.ts` (`autoCloudBackup`)
+
+Chỉ đẩy khi đủ hết: có phiên, có mạng, đã đặt mật khẩu sao lưu, đã quá 20 giờ từ lần trước, máy có ít nhất 1 đơn,
+thuê bao còn hạn. Lỗi thì im lặng, lần sau thử lại.
+
+## 6. Giỏ hàng — `src/features/pos/cartStore.ts`
+
+- `orderId` trống = đơn mới chưa lưu; có = đang mở một đơn chờ.
+- `dirty` = có thay đổi chưa lưu. Trước khi thay giỏ bằng đơn khác phải hỏi nếu `dirty`.
+- Giỏ được giữ tạm trong máy ở localStorage (`sbh.cart`, phiên bản 1); tắt app / tải lại trang không mất, khi mở lại mà đơn chờ đã đóng thì xoá giỏ.
+
+## Còn để ngỏ

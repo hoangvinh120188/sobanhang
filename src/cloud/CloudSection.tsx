@@ -23,7 +23,7 @@ const DAY = 24 * 3600 * 1000;
 
 /** Khối "Sao lưu đám mây" trong trang Sao lưu: đăng nhập, trạng thái gói, sao lưu, lấy lại, gia hạn. */
 export function CloudSection() {
-  const { config, me, signedIn, lastCloudBackupAt } = useCloud();
+  const { config, me, signedIn, session, lastCloudBackupAt } = useCloud();
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [renewing, setRenewing] = useState(false);
@@ -38,7 +38,7 @@ export function CloudSection() {
 
   // Máy chủ chưa bật đám mây (hoặc đang chạy bản chỉ có trang tĩnh): không hiện gì để khỏi rối
   if (!config?.googleClientId) {
-    return config === null && signedIn ? (
+    return config === null && session ? (
       <div className="card p-4 text-sm text-stone-500">Đang không có mạng nên chưa kết nối được sao lưu đám mây.</div>
     ) : null;
   }
@@ -94,7 +94,7 @@ export function CloudSection() {
     }
   };
 
-  if (!signedIn || !me) {
+  if (!session || !me) {
     return (
       <div className="card p-4">
         <h2 className="flex items-center gap-2 font-medium text-stone-900">
@@ -108,10 +108,17 @@ export function CloudSection() {
           Bán hàng và sao lưu bằng file vẫn miễn phí mãi mãi.
         </p>
         <div className="mt-3">
-          {signedIn ? (
+          {session ? (
             <p className="text-sm text-stone-500">Đang kết nối...</p>
           ) : (
-            <GoogleButton clientId={config.googleClientId} />
+            <>
+              {signedIn && (
+                <p className="mb-3 rounded-xl bg-amber-100 p-3 text-sm font-medium text-amber-900">
+                  Phiên đăng nhập đã hết. Đăng nhập lại để tiếp tục sao lưu tự động.
+                </p>
+              )}
+              <GoogleButton clientId={config.googleClientId} />
+            </>
           )}
         </div>
         <button className="btn-ghost mt-3 w-full" onClick={() => setRestoring(true)}>

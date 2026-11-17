@@ -104,6 +104,9 @@ Chạy bằng **PowerShell** ở `E:\AI_Graphic\quanly_shop`. Git Bash dùng ổ
   version cũ. Máy của các tiệm đang có dữ liệu thật, làm sai là mất dữ liệu của họ.
 - File sao lưu cũ phải luôn khôi phục được ở bản mới.
 
+- Luật trạng thái (vào app, PIN, đơn hàng, phiên đám mây, tự sao lưu, giỏ): bản đồ ở `docs/MAY-TRANG-THAI.md`. Luật
+  đơn hàng chỉ sửa ở `src/domain/orderState.ts`.
+
 ## Giao diện
 
 - Điện thoại ~390px, co tới 360px, **không cuộn ngang**; nút cao tối thiểu 44px.

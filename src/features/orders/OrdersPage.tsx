@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { db, type Order, type OrderStatus } from '../../db/schema';
 import { vnd } from '../../domain/money';
 import { cancelOrder, lineTotal, PAYMENT_LABELS } from '../../domain/order';
+import { orderPhase } from '../../domain/orderState';
 import { dayKey, fmtDateTime, fmtTime } from '../../domain/util';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Empty } from '../../ui/inputs';
@@ -19,7 +20,7 @@ const STATUS: Record<OrderStatus, { label: string; cls: string }> = {
 };
 
 const statusLabel = (o: Order) =>
-  o.status === 'cancelled' && o.mergedInto ? 'Đã gộp vào đơn khác' : STATUS[o.status].label;
+  orderPhase(o) === 'merged' ? 'Đã gộp vào đơn khác' : STATUS[o.status].label;
 
 export function OrdersPage() {
   const [day, setDay] = useState(() => dayKey(Date.now()));
@@ -121,8 +122,23 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
     }
   };
 
-  const reopen = () => {
-    useCart.getState().load(order);
+  const reopen = async () => {
+    const cart = useCart.getState();
+    // Đơn này đang mở sẵn ở màn bán: giữ nguyên các món vừa sửa
+    if (cart.orderId === order.id) {
+      navigate('/');
+      return;
+    }
+    if (cart.items.length > 0 && cart.dirty) {
+      const ok = await confirmDialog({
+        title: 'Bỏ thay đổi chưa lưu?',
+        message: 'Đơn đang bấm ở màn bán có món chưa lưu. Muốn giữ thì quay lại bấm "Lưu đơn" trước.',
+        okText: 'Bỏ',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    cart.load(order);
     navigate('/');
   };
 

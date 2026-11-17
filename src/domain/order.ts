@@ -1,5 +1,6 @@
 import { db, type Order, type OrderItem, type PaymentMethod } from '../db/schema';
 import { addDebtEntry } from './debt';
+import { canDo } from './orderState';
 import { moveStock } from './stock';
 import { dayKey, stamp } from './util';
 
@@ -53,7 +54,7 @@ export async function buildOrder(draft: OrderDraft, at: number): Promise<Order> 
   if (draft.id) {
     const existing = await db.orders.get(draft.id);
     if (!existing) throw new Error('Không tìm thấy đơn');
-    if (existing.status !== 'open') throw new Error('Đơn này đã đóng, không sửa được');
+    if (!canDo(existing, 'edit')) throw new Error('Đơn này đã đóng, không sửa được');
     return { ...existing, ...fields };
   }
   return { ...stamp(at), ...(await nextCode(at)), status: 'open', ...fields };
@@ -114,7 +115,7 @@ export async function cancelOrder(orderId: string): Promise<void> {
     [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries],
     async () => {
       const order = await db.orders.get(orderId);
-      if (!order || order.status === 'cancelled') return;
+      if (!order || !canDo(order, 'cancel')) return;
       const at = Date.now();
       if (order.status === 'paid') {
         const moves = await db.stockMovements.where('refId').equals(order.id).toArray();

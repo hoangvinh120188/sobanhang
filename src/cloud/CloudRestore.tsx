@@ -13,7 +13,7 @@ import { getBackupKey } from './backupKey';
 
 /** Lấy lại dữ liệu từ đám mây: đăng nhập (nếu chưa) rồi chọn một bản sao lưu. */
 export function CloudRestore({ onClose, onRestored }: { onClose: () => void; onRestored?: () => void }) {
-  const { config, signedIn } = useCloud();
+  const { config, session } = useCloud();
   const [list, setList] = useState<CloudBackup[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<CloudBackup | null>(null);
@@ -23,8 +23,9 @@ export function CloudRestore({ onClose, onRestored }: { onClose: () => void; onR
   }, []);
 
   useEffect(() => {
-    if (signedIn) listCloudBackups().then(setList, toastError);
-  }, [signedIn]);
+    if (session) listCloudBackups().then(setList, toastError);
+    else setList(null);
+  }, [session]);
 
   const restore = async (b: CloudBackup) => {
     const ok = await confirmDialog({
@@ -63,16 +64,16 @@ export function CloudRestore({ onClose, onRestored }: { onClose: () => void; onR
       {config === undefined && <Empty>Đang kết nối...</Empty>}
       {config === null && <Empty>Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.</Empty>}
       {config && !config.googleClientId && <Empty>Sao lưu đám mây chưa được bật.</Empty>}
-      {config?.googleClientId && !signedIn && (
+      {config?.googleClientId && !session && (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <p className="text-stone-600">Đăng nhập đúng tài khoản Google bạn đã dùng để sao lưu.</p>
           <GoogleButton clientId={config.googleClientId} />
         </div>
       )}
-      {signedIn && list === null && <Empty>Đang tải danh sách...</Empty>}
-      {signedIn && list?.length === 0 && <Empty>Tài khoản này chưa có bản sao lưu nào trên đám mây.</Empty>}
+      {session && list === null && <Empty>Đang tải danh sách...</Empty>}
+      {session && list?.length === 0 && <Empty>Tài khoản này chưa có bản sao lưu nào trên đám mây.</Empty>}
       <div className="flex flex-col gap-3">
-        {signedIn &&
+        {session &&
           list?.map((b, i) => (
             <button
               key={b.id}

@@ -50,6 +50,7 @@ export interface AdminLogRow {
 }
 
 const TOKEN_KEY = 'sbh.session';
+const SIGNED_IN_KEY = 'sbh.signedIn';
 const LAST_KEY = 'sbh.lastCloudBackupAt';
 
 // Phiên đăng nhập để ở localStorage (không nằm trong IndexedDB) nên không lọt vào file sao lưu.
@@ -71,18 +72,31 @@ const store = {
   },
 };
 
+function readInitialAuth() {
+  const token = store.get(TOKEN_KEY);
+  const hasFlag = store.get(SIGNED_IN_KEY) === '1';
+  // Máy đang dùng bản cũ chỉ có sbh.session: ghi thêm sbh.signedIn để hết phiên không bị đá ra
+  if (token && !hasFlag) store.set(SIGNED_IN_KEY, '1');
+  const session = !!token;
+  return { session, signedIn: session || hasFlag };
+}
+
 interface CloudState {
   /** undefined: chưa hỏi; null: không có máy chủ / mất mạng */
   config: CloudConfig | null | undefined;
   me: Me | null;
   signedIn: boolean;
+  session: boolean;
   lastCloudBackupAt: number;
 }
+
+const initialAuth = readInitialAuth();
 
 export const useCloud = create<CloudState>(() => ({
   config: undefined,
   me: null,
-  signedIn: !!store.get(TOKEN_KEY),
+  signedIn: initialAuth.signedIn,
+  session: initialAuth.session,
   lastCloudBackupAt: Number(store.get(LAST_KEY)) || 0,
 }));
 
@@ -95,7 +109,14 @@ export function markCloudBackup(at: number) {
 
 export function logout() {
   store.set(TOKEN_KEY, null);
-  useCloud.setState({ me: null, signedIn: false });
+  store.set(SIGNED_IN_KEY, null);
+  useCloud.setState({ me: null, signedIn: false, session: false });
+}
+
+/** Xoá token khi phiên hết hạn (401) nhưng giữ signedIn để chủ tiệm vẫn bán bình thường. */
+export function dropSession() {
+  store.set(TOKEN_KEY, null);
+  useCloud.setState({ me: null, session: false });
 }
 
 export class ApiError extends Error {
@@ -125,7 +146,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     } catch {
       // máy chủ không trả JSON
     }
-    if (res.status === 401) logout();
+    if (res.status === 401) dropSession();
     throw new ApiError(res.status, message);
   }
   return res;
@@ -153,8 +174,10 @@ export async function loadConfig(force = false): Promise<CloudConfig | null> {
 export async function refreshMe(): Promise<Me | null> {
   if (!hasSession()) return null;
   try {
-    const me = await getJson<Me>('/me');
-    useCloud.setState({ me, signedIn: true });
+    const { token, ...me } = await getJson<Me & { token?: unknown }>('/me');
+    if (!hasSession()) return null;
+    if (typeof token === 'string' && token.length > 0) store.set(TOKEN_KEY, token);
+    useCloud.setState({ me, signedIn: true, session: true });
     return me;
   } catch {
     return useCloud.getState().me;
@@ -167,7 +190,8 @@ export async function loginWithGoogle(credential: string): Promise<Me> {
     body: JSON.stringify({ credential }),
   });
   store.set(TOKEN_KEY, token);
-  useCloud.setState({ me, signedIn: true });
+  store.set(SIGNED_IN_KEY, '1');
+  useCloud.setState({ me, signedIn: true, session: true });
   return me;
 }
 
@@ -185,7 +209,7 @@ export const adminListUsers = (q: string) => getJson<AdminUser[]>(`/admin/users?
 
 const postJson = <T>(path: string, body: unknown) => getJson<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
-// Lỗi 403 (tài khoản bị khóa / không có quyền) chỉ báo lỗi, không đăng xuất: chỉ 401 mới đăng xuất.
+// Lỗi 403 (tài khoản bị khóa / không có quyền) chỉ báo lỗi, không hạ phiên: chỉ 401 mới gọi dropSession().
 export const adminLock = (userId: string, locked: boolean) => postJson<unknown>('/admin/lock', { userId, locked });
 
 export const adminTransfer = (fromUserId: string, toEmail: string) =>

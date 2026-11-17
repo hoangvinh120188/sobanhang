@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { logout, refreshMe, useCloud } from '../../cloud/api';
+import { loadConfig, logout, refreshMe, useCloud } from '../../cloud/api';
+import { GoogleButton } from '../../cloud/GoogleButton';
 import { useSettings } from '../../db/hooks';
 import { fmtDate } from '../../domain/util';
 import { confirmDialog, toast } from '../../ui/dialogs';
@@ -13,7 +14,7 @@ import { PinSetupPage } from './PinSetupPage';
 type PinFlow = null | 'verify-change' | 'setup-change' | 'verify-toggle';
 
 export function AccountPage() {
-  const me = useCloud((s) => s.me);
+  const { config, me, session } = useCloud();
   const settings = useSettings();
   const sellFree = usePin((s) => s.sellFree);
   const navigate = useNavigate();
@@ -21,6 +22,7 @@ export function AccountPage() {
   const [pinFlow, setPinFlow] = useState<PinFlow>(null);
 
   useEffect(() => {
+    void loadConfig();
     void refreshMe().finally(() => setLoading(false));
   }, []);
 
@@ -50,7 +52,22 @@ export function AccountPage() {
   return (
     <Page title="Tài khoản" back="/more">
       <div className="flex flex-col gap-3">
-        {me ? (
+        {!session ? (
+          <div className="card p-4">
+            <p className="rounded-xl bg-amber-100 p-3 text-sm font-medium text-amber-900">
+              Phiên đăng nhập đã hết. Đăng nhập lại để tiếp tục sao lưu tự động.
+            </p>
+            <div className="mt-3">
+              {config?.googleClientId ? (
+                <GoogleButton clientId={config.googleClientId} />
+              ) : (
+                <p className="text-sm text-stone-500">
+                  {config === undefined ? 'Đang tải…' : 'Cần có mạng để đăng nhập lại.'}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : me ? (
           <div className="card p-4">
             <div className="font-medium text-stone-900">{me.name || 'Tài khoản Google'}</div>
             <div className="truncate text-sm text-stone-500">{me.email}</div>

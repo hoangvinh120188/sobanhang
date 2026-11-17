@@ -66,6 +66,10 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
   };
 
   const discard = async () => {
+    if (cart.orderId && !cart.dirty) {
+      cart.clear();
+      return;
+    }
     const ok = await confirmDialog({
       title: cart.orderId ? 'Đóng đơn này?' : 'Xóa hết món trong đơn?',
       message: cart.orderId ? 'Các thay đổi chưa lưu sẽ mất. Đơn chờ vẫn còn trong danh sách.' : undefined,

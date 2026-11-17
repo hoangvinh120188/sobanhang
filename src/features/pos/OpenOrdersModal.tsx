@@ -50,14 +50,16 @@ export function OpenOrdersModal({ onClose, onOpened }: { onClose: () => void; on
     return () => clearInterval(id);
   }, []);
 
-  /** Giỏ đang có món chưa lưu thì hỏi trước khi thay bằng đơn khác. */
+  /** Giỏ đang có thay đổi chưa lưu thì hỏi trước khi thay bằng đơn khác. */
   const canReplace = async () =>
     cart.items.length === 0 ||
-    !!cart.orderId ||
+    !cart.dirty ||
     (await confirmDialog({
-      title: 'Bỏ đơn đang bấm dở?',
-      message: 'Đơn hiện tại chưa lưu. Muốn giữ thì bấm "Lưu đơn" trước.',
-      okText: 'Bỏ đơn',
+      title: 'Bỏ thay đổi chưa lưu?',
+      message: cart.orderId
+        ? 'Đơn đang mở có món vừa thêm hoặc sửa chưa lưu. Muốn giữ thì bấm "Lưu đơn" trước.'
+        : 'Đơn hiện tại chưa lưu. Muốn giữ thì bấm "Lưu đơn" trước.',
+      okText: 'Bỏ',
       danger: true,
     }));
 

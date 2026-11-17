@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCategories, useModifierGroups, useOpenOrders, useProducts, useSettings, useWaitingOrders } from '../../db/hooks';
-import type { Order, Product } from '../../db/schema';
+import { db, type Order, type Product } from '../../db/schema';
 import { fmt, vnd } from '../../domain/money';
 import { calcTotals } from '../../domain/order';
+import { canDo } from '../../domain/orderState';
 import { orderNumber } from '../../domain/serving';
 import { matches } from '../../domain/util';
 import { toast } from '../../ui/dialogs';
@@ -39,6 +40,31 @@ export function PosPage() {
   const [scanning, setScanning] = useState(false);
   const [receipt, setReceipt] = useState<Order | null>(null);
   const [showGuide, setShowGuide] = useState(() => !isGuideDone());
+
+  // Kiểm tra 1 lần khi vào trang: nếu giỏ giữ từ trước là đơn chờ đã đóng/xóa thì dọn về giỏ trống.
+  useEffect(() => {
+    const orderId = useCart.getState().orderId;
+    if (!orderId) return;
+    let cancelled = false;
+    db.orders
+      .get(orderId)
+      .then((order) => {
+        if (cancelled || useCart.getState().orderId !== orderId) return;
+        if (!order || order.deletedAt || !canDo(order, 'edit')) {
+          useCart.getState().clear();
+          toast('Đơn đang mở trước đó đã đóng');
+        } else if (!useCart.getState().dirty) {
+          // Chưa sửa gì: lấy bản mới nhất của đơn chờ (có thể đã đổi ở chỗ khác)
+          useCart.getState().load(order);
+        }
+      })
+      .catch(() => {
+        // Bỏ qua lỗi đọc DB tạm thời khi kiểm tra đơn chờ
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const qtyByProduct = useMemo(() => {
     const m = new Map<string, number>();

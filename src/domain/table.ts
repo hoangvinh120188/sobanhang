@@ -1,11 +1,12 @@
 import { db, type Order, type OrderItem } from '../db/schema';
 import { buildOrder, calcTotals, nextCode, type OrderDraft } from './order';
+import { canDo } from './orderState';
 import { stamp, uid } from './util';
 
 async function getOpen(id: string): Promise<Order> {
   const o = await db.orders.get(id);
   if (!o) throw new Error('Không tìm thấy đơn');
-  if (o.status !== 'open') throw new Error('Đơn này đã đóng');
+  if (!canDo(o, 'edit')) throw new Error('Đơn này đã đóng');
   return o;
 }
 

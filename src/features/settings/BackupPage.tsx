@@ -12,7 +12,7 @@ import { useCart } from '../pos/cartStore';
 
 export function BackupPage() {
   const settings = useSettings();
-  const hasCloudPrimary = useCloud((s) => !!(s.config?.googleClientId && s.signedIn && s.me));
+  const hasCloudPrimary = useCloud((s) => !!(s.config?.googleClientId && s.session && s.me));
   const [busy, setBusy] = useState(false);
 
   const makeFile = async () => {

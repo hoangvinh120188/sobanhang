@@ -1,4 +1,5 @@
 import { db, type Order } from '../db/schema';
+import { canDo } from './orderState';
 
 /** Số gọi của đơn = phần số sau dấu gạch trong mã (0811-012 → 12). */
 export function orderNumber(order: Pick<Order, 'code'>): number {
@@ -11,7 +12,8 @@ export function orderNumber(order: Pick<Order, 'code'>): number {
 export async function markServed(orderId: string, done = true): Promise<Order> {
   return db.transaction('rw', db.orders, async () => {
     const order = await db.orders.get(orderId);
-    if (!order || order.status !== 'paid' || !order.serving) {
+    // Cho cả hai chiều như trước: bấm "Đã giao" hai lần liền không báo lỗi
+    if (!order || !(canDo(order, 'serve') || canDo(order, 'unserve'))) {
       throw new Error('Đơn này không ở danh sách đang làm');
     }
     const now = Date.now();

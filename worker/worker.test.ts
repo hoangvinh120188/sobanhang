@@ -383,4 +383,29 @@ describe('API', () => {
     expect(cfg).not.toContain(SECRET);
     expect(cfg).not.toContain('admin@example.com');
   });
+
+  it('/me trả token mới khi phiên hợp lệ; token hết hạn vẫn 401; tài khoản bị khóa vẫn 403 và không có token', async () => {
+    await login({ sub: 'me-refresh-1', email: 'giahan@example.com' });
+    const oldToken = await signSession('me-refresh-1', SECRET, Date.now() - 10_000);
+
+    const res = await call('/api/me', { token: oldToken });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { email: string; token?: string };
+    expect(body.email).toBe('giahan@example.com');
+    expect(typeof body.token).toBe('string');
+    expect(body.token!.length).toBeGreaterThan(0);
+    expect(body.token).not.toBe(oldToken);
+
+    const nextRes = await call('/api/me', { token: body.token });
+    expect(nextRes.status).toBe(200);
+
+    const expiredToken = await signSession('me-refresh-1', SECRET, Date.now() - 91 * DAY);
+    expect((await call('/api/me', { token: expiredToken })).status).toBe(401);
+
+    await env.DB.prepare('UPDATE users SET locked_at = ? WHERE id = ?').bind(Date.now(), 'me-refresh-1').run();
+    const lockedRes = await call('/api/me', { token: body.token });
+    expect(lockedRes.status).toBe(403);
+    const lockedBody = (await lockedRes.json()) as { error?: string; token?: string };
+    expect(lockedBody.token).toBeUndefined();
+  });
 });

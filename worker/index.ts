@@ -409,7 +409,10 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     });
   }
   if (route === 'POST /api/auth/google') return login(req, env);
-  if (route === 'GET /api/me') return json(publicUser(await requireUser(req, env), env, Date.now()));
+  if (route === 'GET /api/me') {
+    const user = await requireUser(req, env);
+    return json({ ...publicUser(user, env, Date.now()), token: await signSession(user.id, env.SESSION_SECRET) });
+  }
   if (route === 'GET /api/backups') return json(await listBackups(await requireUser(req, env), env));
   if (route === 'POST /api/backups') return uploadBackup(req, await requireUser(req, env), env);
   if (route === 'DELETE /api/account') return deleteAccount(await requireUser(req, env), env);
