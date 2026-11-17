@@ -215,7 +215,7 @@ export const POLICY: {
       paragraphs: [
         'Khi bạn bật tính năng sao lưu đám mây, máy chủ sẽ lưu bản sao lưu đã nén gồm toàn bộ dữ liệu của tiệm, cộng thêm tên tiệm, tên máy và số lượng đơn hàng.',
         'Hệ thống giữ 7 bản sao lưu gần nhất trên máy chủ, các bản cũ hơn sẽ tự động xóa.',
-        'Hiện tại bản sao lưu chưa được mã hóa. Sắp tới dữ liệu sao lưu sẽ được mã hóa ngay trên điện thoại bằng mã khôi phục 12 ký tự do bạn tự giữ, khi đó máy chủ không đọc được.',
+        'Bản sao lưu đám mây được mã hóa ngay trên điện thoại bằng mật khẩu sao lưu do bạn tự đặt (app không lưu mật khẩu, chỉ lưu chìa khóa trên máy). Máy chủ chỉ thấy tên tiệm, loại máy, số đơn, ngày giờ và dung lượng, không đọc được nội dung. Quên mật khẩu thì không ai lấy lại được bản trên mạng (dữ liệu trên máy của bạn vẫn còn).',
         'Dịch vụ máy chủ do Cloudflare (công ty Mỹ) cung cấp nên dữ liệu có thể nằm tại các máy chủ ngoài lãnh thổ Việt Nam.',
       ],
     },

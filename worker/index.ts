@@ -135,10 +135,18 @@ async function login(req: Request, env: Env): Promise<Response> {
 
 async function listBackups(user: UserRow, env: Env) {
   const { results } = await env.DB.prepare(
-    'SELECT id, created_at, size, shop_name, device, order_count FROM backups WHERE user_id = ? ORDER BY created_at DESC',
+    'SELECT id, created_at, size, shop_name, device, order_count, encrypted FROM backups WHERE user_id = ? ORDER BY created_at DESC',
   )
     .bind(user.id)
-    .all<{ id: string; created_at: number; size: number; shop_name: string; device: string; order_count: number }>();
+    .all<{
+      id: string;
+      created_at: number;
+      size: number;
+      shop_name: string;
+      device: string;
+      order_count: number;
+      encrypted: number;
+    }>();
   return results.map((b) => ({
     id: b.id,
     createdAt: b.created_at,
@@ -146,6 +154,7 @@ async function listBackups(user: UserRow, env: Env) {
     shopName: b.shop_name,
     device: b.device,
     orderCount: b.order_count,
+    encrypted: b.encrypted === 1,
   }));
 }
 
@@ -166,6 +175,12 @@ async function uploadBackup(req: Request, user: UserRow, env: Env): Promise<Resp
   if (data.length === 0) throw new HttpError(400, 'File sao lưu trống');
   if (data.length > MAX_BACKUP) throw new HttpError(413, 'File sao lưu quá lớn (tối đa 20MB)');
 
+  // Bản mã hóa luôn bắt đầu bằng "SBHE"; máy chủ không đọc được phần còn lại
+  const claimsEncrypted = req.headers.get('x-encrypted') === '1';
+  const hasMagic = data.length >= 4 && data[0] === 0x53 && data[1] === 0x42 && data[2] === 0x48 && data[3] === 0x45;
+  if (claimsEncrypted && !hasMagic) throw new HttpError(400, 'File sao lưu mã hóa không hợp lệ');
+  const encrypted = claimsEncrypted && hasMagic ? 1 : 0;
+
   const id = crypto.randomUUID();
   const chunks = Math.ceil(data.length / CHUNK);
   // Ghi các khúc trước, dòng backups sau cùng: bản ghi dở dang không bao giờ hiện trong danh sách
@@ -175,7 +190,7 @@ async function uploadBackup(req: Request, user: UserRow, env: Env): Promise<Resp
       .run();
   }
   await env.DB.prepare(
-    'INSERT INTO backups (id, user_id, created_at, size, chunks, shop_name, device, order_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO backups (id, user_id, created_at, size, chunks, shop_name, device, order_count, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   )
     .bind(
       id,
@@ -186,8 +201,17 @@ async function uploadBackup(req: Request, user: UserRow, env: Env): Promise<Resp
       headerText(req, 'x-shop-name'),
       headerText(req, 'x-device'),
       Math.max(0, Math.floor(Number(req.headers.get('x-order-count')) || 0)),
+      encrypted,
     )
     .run();
+
+  // Đã có bản mã hóa thì xóa hết bản cũ chưa mã hóa của chính người này
+  if (encrypted === 1) {
+    const { results: plainOnes } = await env.DB.prepare('SELECT id FROM backups WHERE user_id = ? AND encrypted = 0')
+      .bind(user.id)
+      .all<{ id: string }>();
+    for (const b of plainOnes) await deleteBackup(b.id, env);
+  }
 
   // Dọn các bản cũ, chỉ giữ KEEP bản mới nhất
   const { results: old } = await env.DB.prepare(

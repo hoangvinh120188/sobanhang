@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { clearBackupKey } from './backupKey';
 
 /* Kết nối tới máy chủ sao lưu đám mây. App vẫn chạy bình thường khi không có mạng hoặc không có máy chủ. */
 
@@ -28,6 +29,8 @@ export interface CloudBackup {
   shopName: string;
   device: string;
   orderCount: number;
+  /** true: đã khóa bằng mật khẩu sao lưu; false: bản cũ chưa mã hóa */
+  encrypted: boolean;
 }
 
 export interface AdminUser extends Me {
@@ -163,6 +166,7 @@ export const listCloudBackups = () => getJson<CloudBackup[]>('/backups');
 export async function deleteCloudAccount() {
   await apiFetch('/account', { method: 'DELETE' });
   store.set(LAST_KEY, null);
+  clearBackupKey();
   logout();
   useCloud.setState({ lastCloudBackupAt: 0 });
 }

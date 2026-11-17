@@ -7,12 +7,16 @@ import { Modal } from '../ui/Modal';
 import { listCloudBackups, loadConfig, useCloud, type CloudBackup } from './api';
 import { restoreCloudBackup } from './cloudBackup';
 import { GoogleButton } from './GoogleButton';
+import { PasswordInput } from './PasswordInput';
+import { WRONG_PASSWORD } from '../backup/crypto';
+import { getBackupKey } from './backupKey';
 
 /** Lấy lại dữ liệu từ đám mây: đăng nhập (nếu chưa) rồi chọn một bản sao lưu. */
 export function CloudRestore({ onClose, onRestored }: { onClose: () => void; onRestored?: () => void }) {
   const { config, signedIn } = useCloud();
   const [list, setList] = useState<CloudBackup[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<CloudBackup | null>(null);
 
   useEffect(() => {
     void loadConfig();
@@ -30,15 +34,27 @@ export function CloudRestore({ onClose, onRestored }: { onClose: () => void; onR
       danger: true,
     });
     if (!ok) return;
+    if (b.encrypted && !getBackupKey()) {
+      setAsking(b);
+      return;
+    }
+    await run(b);
+  };
+
+  const run = async (b: CloudBackup, code?: string): Promise<boolean> => {
     setBusy(true);
     try {
-      await restoreCloudBackup(b.id);
+      await restoreCloudBackup(b.id, code);
       toast('Đã lấy lại dữ liệu');
       onRestored?.();
       onClose();
+      return true;
     } catch (e) {
-      toastError(e);
       setBusy(false);
+      // Chìa khóa trên máy không mở được bản này (mật khẩu khác): hỏi mật khẩu
+      if (b.encrypted && !code && e instanceof Error && e.message === WRONG_PASSWORD) setAsking(b);
+      else if (!(code && e instanceof Error && e.message === WRONG_PASSWORD)) toastError(e);
+      return false;
     }
   };
 
@@ -66,10 +82,56 @@ export function CloudRestore({ onClose, onRestored }: { onClose: () => void; onR
                 <span className="block truncate text-sm text-stone-500">
                   {b.shopName || 'Tiệm'} · {fmt(b.orderCount)} đơn · {b.device}
                 </span>
+                <span className={`block text-sm ${b.encrypted ? 'text-brand-700' : 'text-amber-700'}`}>
+                  {b.encrypted ? 'Đã khóa' : 'Bản cũ chưa khóa'}
+                </span>
               </span>
             </button>
           ))}
       </div>
+      {asking && (
+        <CodeModal
+          onClose={() => setAsking(null)}
+          onSubmit={async (code) => {
+            const ok = await run(asking, code);
+            if (ok) setAsking(null);
+            return ok;
+          }}
+        />
+      )}
+    </Modal>
+  );
+}
+
+/** Nhập mật khẩu sao lưu; sai thì báo và cho nhập lại. */
+function CodeModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (password: string) => Promise<boolean> }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setError('');
+    setBusy(true);
+    const ok = await onSubmit(text);
+    setBusy(false);
+    if (!ok) setError(WRONG_PASSWORD);
+  };
+
+  return (
+    <Modal
+      title="Nhập mật khẩu sao lưu"
+      onClose={onClose}
+      footer={
+        <button className="btn-primary w-full" disabled={busy || !text} onClick={() => void submit()}>
+          {busy ? 'Đang mở...' : 'Mở bản sao lưu'}
+        </button>
+      }
+    >
+      <p className="text-stone-600">Nhập mật khẩu bạn đã đặt khi bật sao lưu đám mây.</p>
+      <div className="mt-3">
+        <PasswordInput value={text} onChange={setText} placeholder="Mật khẩu sao lưu" onEnter={() => void submit()} autoFocus />
+      </div>
+      {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
     </Modal>
   );
 }

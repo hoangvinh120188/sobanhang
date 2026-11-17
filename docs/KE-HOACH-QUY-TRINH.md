@@ -11,9 +11,10 @@
 
 - **Không có mật khẩu riêng.** Mật khẩu do Google giữ; PIN chỉ nằm trên máy tiệm (lưu dạng băm), không gửi lên
   máy chủ. Quên PIN thì chủ tiệm tự đăng nhập Google lại để đặt PIN mới; quản trị viên không cấp lại mật khẩu.
-- **Sao lưu đám mây mã hóa trên điện thoại** (chốt 12/11/2026): bật sao lưu thì app tạo **mã khôi phục 12 ký tự**,
-  chủ tiệm tự giữ. Bản sao lưu được mã hóa bằng mã này trước khi gửi; máy chủ và chủ dự án không đọc được. Mất mã thì
-  không khôi phục được bản đám mây (dữ liệu trên máy vẫn còn). Không dùng PIN làm khóa (quá ngắn).
+- **Sao lưu đám mây mã hóa trên điện thoại** (chốt 12/11/2026, đổi 17/11/2026): chủ tiệm tự đặt **mật khẩu sao
+  lưu** (tối thiểu 6 ký tự, có chữ hoa và ký tự đặc biệt), thay cho mã khôi phục 12 ký tự. App không lưu mật khẩu,
+  chỉ lưu chìa khóa tính ra từ mật khẩu. Bản sao lưu được mã hóa trước khi gửi; máy chủ và chủ dự án không đọc được.
+  Quên mật khẩu thì không khôi phục được bản đám mây (dữ liệu trên máy vẫn còn). Không dùng PIN làm khóa (quá ngắn).
 - **Trang quản trị** chỉ quản lý tài khoản, không xem dữ liệu bán hàng: danh sách tài khoản (email, tên tiệm, ngày
   đăng ký, gói, hạn, lần sao lưu gần nhất), kích hoạt/gia hạn, lịch sử thanh toán, khóa/mở tài khoản, **chuyển gói
   sang email mới** (khi chủ tiệm mất hẳn Gmail), xóa tài khoản và bản sao lưu theo yêu cầu.

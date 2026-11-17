@@ -65,7 +65,7 @@ export function DialogHost() {
   return (
     <>
       {confirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+        <div className="fixed inset-0 z-[58] flex items-center justify-center bg-black/50 p-6">
           <div role="alertdialog" className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-xl">
             <h2 className="text-lg font-semibold">{confirm.title}</h2>
             {confirm.message && <p className="mt-2 text-stone-600">{confirm.message}</p>}

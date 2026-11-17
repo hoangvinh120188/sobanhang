@@ -65,11 +65,13 @@ beforeAll(async () => {
     PRICE_YEAR: '199000',
     TRIAL_DAYS: '30',
   };
-  const sql = readFileSync('migrations/0001_init.sql', 'utf8')
-    .split('\n')
-    .filter((l) => !l.trim().startsWith('--'))
-    .join('\n');
-  for (const stmt of sql.split(';').map((s) => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
+  for (const file of ['migrations/0001_init.sql', 'migrations/0002_encrypted.sql']) {
+    const sql = readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    for (const stmt of sql.split(';').map((s) => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
+  }
 
   googleKey = (await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
@@ -193,6 +195,48 @@ describe('API', () => {
       'SELECT COUNT(*) AS n FROM backup_chunks WHERE backup_id NOT IN (SELECT id FROM backups)',
     ).first<{ n: number }>();
     expect(orphans!.n).toBe(0);
+  });
+
+  it('bản mã hóa: đánh dấu, kiểm byte đầu, dọn bản cũ chưa mã hóa của chính người đó', async () => {
+    const sbhe = (n: number) => new Uint8Array([0x53, 0x42, 0x48, 0x45, 1, n]);
+    const a = await login({ sub: 'user-6', email: 'sau@example.com' });
+    const b = await login({ sub: 'user-7', email: 'bay@example.com' });
+    const post = (token: string, body: Uint8Array, enc: boolean) =>
+      call('/api/backups', { method: 'POST', token, body, headers: enc ? { 'x-encrypted': '1' } : {} });
+    const list = async (token: string) =>
+      (await (await call('/api/backups', { token })).json()) as { id: string; encrypted: boolean }[];
+
+    expect((await post(a.token, new Uint8Array([1]), false)).status).toBe(200);
+    expect((await post(a.token, new Uint8Array([2]), false)).status).toBe(200);
+    expect((await post(b.token, new Uint8Array([3]), false)).status).toBe(200);
+    expect((await list(a.token)).every((x) => x.encrypted === false)).toBe(true);
+
+    // Header có nhưng byte sai: từ chối, không ghi gì
+    const bad = await post(a.token, new Uint8Array([9, 9, 9, 9, 9]), true);
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toBe('File sao lưu mã hóa không hợp lệ');
+    expect(await list(a.token)).toHaveLength(2);
+
+    expect((await post(a.token, sbhe(1), true)).status).toBe(200);
+    const after = await list(a.token);
+    expect(after).toHaveLength(1);
+    expect(after[0].encrypted).toBe(true);
+
+    const orphans = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM backup_chunks WHERE backup_id NOT IN (SELECT id FROM backups)',
+    ).first<{ n: number }>();
+    expect(orphans!.n).toBe(0);
+    const chunksA = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM backup_chunks WHERE backup_id IN (SELECT id FROM backups WHERE user_id = ?)',
+    )
+      .bind('user-6')
+      .first<{ n: number }>();
+    expect(chunksA!.n).toBe(1);
+
+    // Người khác vẫn còn bản chưa mã hóa của mình
+    const others = await list(b.token);
+    expect(others).toHaveLength(1);
+    expect(others[0].encrypted).toBe(false);
   });
 
   it('hết hạn thì không sao lưu được nhưng vẫn lấy lại được; quản trị kích hoạt thì dùng tiếp', async () => {
