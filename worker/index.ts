@@ -21,6 +21,9 @@ const CHUNK = 1_000_000;
 const MAX_BACKUP = 20 * CHUNK;
 /** Giữ lại bấy nhiêu bản sao lưu gần nhất cho mỗi tài khoản */
 const KEEP = 7;
+const DAY = 24 * 3600 * 1000;
+const LOCKED_MSG = 'Tài khoản đã bị khóa. Hãy liên hệ chủ app để được hỗ trợ';
+const SELF_MSG = 'Không thể làm việc này với chính tài khoản quản trị';
 
 interface UserRow {
   id: string;
@@ -31,6 +34,7 @@ interface UserRow {
   trial_ends_at: number;
   paid_until: number;
   last_login_at: number;
+  locked_at: number;
 }
 
 class HttpError extends Error {
@@ -78,6 +82,7 @@ async function requireUser(req: Request, env: Env): Promise<UserRow> {
   const uid = token ? await verifySession(token, env.SESSION_SECRET) : null;
   const user = uid ? await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first<UserRow>() : null;
   if (!user) throw new HttpError(401, 'Bạn cần đăng nhập lại');
+  if (user.locked_at > 0) throw new HttpError(403, LOCKED_MSG);
   return user;
 }
 
@@ -99,6 +104,7 @@ async function login(req: Request, env: Env): Promise<Response> {
   const now = Date.now();
   let user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(g.sub).first<UserRow>();
   if (user) {
+    if (user.locked_at > 0) throw new HttpError(403, LOCKED_MSG);
     await env.DB.prepare('UPDATE users SET email = ?, name = ?, last_login_at = ? WHERE id = ?')
       .bind(g.email, g.name, now, g.sub)
       .run();
@@ -114,6 +120,7 @@ async function login(req: Request, env: Env): Promise<Response> {
       trial_ends_at: trialEnd(now, trialDays),
       paid_until: 0,
       last_login_at: now,
+      locked_at: 0,
     };
     // Mã chuyển khoản phải không trùng; hiếm khi trùng nên thử lại vài lần là đủ
     for (let attempt = 0; ; attempt++) {
@@ -213,15 +220,19 @@ async function uploadBackup(req: Request, user: UserRow, env: Env): Promise<Resp
     for (const b of plainOnes) await deleteBackup(b.id, env);
   }
 
-  // Dọn các bản cũ, chỉ giữ KEEP bản mới nhất
+  await pruneBackups(user.id, env);
+
+  return json({ id, createdAt: now, size: data.length });
+}
+
+/** Dọn các bản cũ, chỉ giữ KEEP bản mới nhất */
+async function pruneBackups(userId: string, env: Env) {
   const { results: old } = await env.DB.prepare(
     'SELECT id FROM backups WHERE user_id = ? ORDER BY created_at DESC LIMIT -1 OFFSET ?',
   )
-    .bind(user.id, KEEP)
+    .bind(userId, KEEP)
     .all<{ id: string }>();
   for (const b of old) await deleteBackup(b.id, env);
-
-  return json({ id, createdAt: now, size: data.length });
 }
 
 async function deleteBackup(id: string, env: Env) {
@@ -251,26 +262,38 @@ async function downloadBackup(id: string, user: UserRow, env: Env): Promise<Resp
   return new Response(out, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } });
 }
 
-async function deleteAccount(user: UserRow, env: Env): Promise<Response> {
+async function wipeAccount(user: UserRow, env: Env) {
   const { results } = await env.DB.prepare('SELECT id FROM backups WHERE user_id = ?').bind(user.id).all<{ id: string }>();
   for (const b of results) await deleteBackup(b.id, env);
   await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
+}
+
+async function deleteAccount(user: UserRow, env: Env): Promise<Response> {
+  await wipeAccount(user, env);
   return json({ ok: true });
 }
 
 async function adminUsers(url: URL, env: Env): Promise<Response> {
   const q = `%${(url.searchParams.get('q') ?? '').trim().toLowerCase()}%`;
   const { results } = await env.DB.prepare(
-    `SELECT u.*, (SELECT MAX(created_at) FROM backups b WHERE b.user_id = u.id) AS last_backup_at
+    `SELECT u.*, (SELECT MAX(created_at) FROM backups b WHERE b.user_id = u.id) AS last_backup_at,
+            (SELECT COUNT(*) FROM backups b WHERE b.user_id = u.id) AS backup_count
      FROM users u
      WHERE lower(u.email) LIKE ?1 OR lower(u.pay_code) LIKE ?1 OR lower(u.name) LIKE ?1
      ORDER BY u.created_at DESC LIMIT 100`,
   )
     .bind(q)
-    .all<UserRow & { last_backup_at: number | null }>();
+    .all<UserRow & { last_backup_at: number | null; backup_count: number }>();
   const now = Date.now();
   return json(
-    results.map((u) => ({ id: u.id, createdAt: u.created_at, lastBackupAt: u.last_backup_at, ...publicUser(u, env, now) })),
+    results.map((u) => ({
+      id: u.id,
+      createdAt: u.created_at,
+      lastBackupAt: u.last_backup_at,
+      locked: u.locked_at > 0,
+      backupCount: u.backup_count,
+      ...publicUser(u, env, now),
+    })),
   );
 }
 
@@ -289,6 +312,86 @@ async function adminActivate(req: Request, admin: UserRow, env: Env): Promise<Re
     ).bind(crypto.randomUUID(), user.id, plan, prices(env)[plan], PLAN_MONTHS[plan], now, admin.email, paidUntil),
   ]);
   return json(publicUser({ ...user, paid_until: paidUntil }, env, now));
+}
+
+const logStmt = (env: Env, admin: UserRow, action: string, user: UserRow, detail: string, now: number) =>
+  env.DB.prepare(
+    'INSERT INTO admin_log (id, created_at, admin_email, action, user_id, user_email, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).bind(crypto.randomUUID(), now, admin.email, action, user.id, user.email, detail);
+
+const findUser = async (id: unknown, env: Env) => {
+  if (typeof id !== 'string' || !id) throw new HttpError(400, 'Thiếu thông tin');
+  const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>();
+  if (!user) throw new HttpError(404, 'Không tìm thấy tài khoản');
+  return user;
+};
+
+async function adminLock(req: Request, admin: UserRow, env: Env): Promise<Response> {
+  const body = (await req.json().catch(() => ({}))) as { userId?: string; locked?: boolean };
+  if (typeof body.locked !== 'boolean') throw new HttpError(400, 'Thiếu thông tin');
+  const user = await findUser(body.userId, env);
+  if (user.id === admin.id) throw new HttpError(400, SELF_MSG);
+  const now = Date.now();
+  const lockedAt = body.locked ? now : 0;
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET locked_at = ? WHERE id = ?').bind(lockedAt, user.id),
+    logStmt(env, admin, body.locked ? 'lock' : 'unlock', user, '', now),
+  ]);
+  return json({ id: user.id, locked: body.locked, ...publicUser({ ...user, locked_at: lockedAt }, env, now) });
+}
+
+async function adminTransfer(req: Request, admin: UserRow, env: Env): Promise<Response> {
+  const body = (await req.json().catch(() => ({}))) as { fromUserId?: string; toEmail?: string };
+  const toEmail = (body.toEmail ?? '').trim().toLowerCase();
+  if (!toEmail) throw new HttpError(400, 'Thiếu thông tin');
+  const from = await findUser(body.fromUserId, env);
+  const to = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(toEmail).first<UserRow>();
+  if (!to) throw new HttpError(404, 'Email này chưa đăng nhập app lần nào');
+  if (to.id === from.id) throw new HttpError(400, 'Không thể chuyển cho chính tài khoản này');
+  if (to.locked_at > 0) throw new HttpError(400, 'Tài khoản nhận đang bị khóa');
+  const now = Date.now();
+  const left = Math.max(0, from.paid_until - now);
+  const toPaid = left > 0 ? Math.max(now, to.paid_until) + left : to.paid_until;
+  const countRow = await env.DB.prepare('SELECT COUNT(*) AS n FROM backups WHERE user_id = ?')
+    .bind(from.id)
+    .first<{ n: number }>();
+  const count = countRow?.n ?? 0;
+  const days = Math.round(left / DAY);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET paid_until = ? WHERE id = ?').bind(toPaid, to.id),
+    env.DB.prepare('UPDATE users SET paid_until = 0 WHERE id = ?').bind(from.id),
+    env.DB.prepare('UPDATE backups SET user_id = ? WHERE user_id = ?').bind(to.id, from.id),
+    logStmt(env, admin, 'transfer', from, `→ ${to.email}, ${days} ngày, ${count} bản`, now),
+  ]);
+  await pruneBackups(to.id, env);
+  return json({ ok: true, days, backups: count });
+}
+
+async function adminDelete(req: Request, admin: UserRow, env: Env): Promise<Response> {
+  const body = (await req.json().catch(() => ({}))) as { userId?: string; confirmEmail?: string };
+  const user = await findUser(body.userId, env);
+  if (user.id === admin.id) throw new HttpError(400, SELF_MSG);
+  if ((body.confirmEmail ?? '').trim().toLowerCase() !== user.email.toLowerCase()) {
+    throw new HttpError(400, 'Email gõ lại chưa đúng');
+  }
+  await wipeAccount(user, env);
+  await logStmt(env, admin, 'delete', user, '', Date.now()).run();
+  return json({ ok: true });
+}
+
+async function adminLog(env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    'SELECT created_at, admin_email, action, user_email, detail FROM admin_log ORDER BY created_at DESC LIMIT 50',
+  ).all<{ created_at: number; admin_email: string; action: string; user_email: string; detail: string }>();
+  return json(
+    results.map((r) => ({
+      createdAt: r.created_at,
+      adminEmail: r.admin_email,
+      action: r.action,
+      userEmail: r.user_email,
+      detail: r.detail,
+    })),
+  );
 }
 
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
@@ -312,6 +415,10 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   if (route === 'DELETE /api/account') return deleteAccount(await requireUser(req, env), env);
   if (route === 'GET /api/admin/users') return (await requireAdmin(req, env), adminUsers(url, env));
   if (route === 'POST /api/admin/activate') return adminActivate(req, await requireAdmin(req, env), env);
+  if (route === 'POST /api/admin/lock') return adminLock(req, await requireAdmin(req, env), env);
+  if (route === 'POST /api/admin/transfer') return adminTransfer(req, await requireAdmin(req, env), env);
+  if (route === 'POST /api/admin/delete') return adminDelete(req, await requireAdmin(req, env), env);
+  if (route === 'GET /api/admin/log') return (await requireAdmin(req, env), adminLog(env));
 
   const m = /^\/api\/backups\/([0-9a-f-]{36})$/.exec(path);
   if (m && req.method === 'GET') return downloadBackup(m[1], await requireUser(req, env), env);

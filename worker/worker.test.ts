@@ -65,7 +65,7 @@ beforeAll(async () => {
     PRICE_YEAR: '199000',
     TRIAL_DAYS: '30',
   };
-  for (const file of ['migrations/0001_init.sql', 'migrations/0002_encrypted.sql']) {
+  for (const file of ['migrations/0001_init.sql', 'migrations/0002_encrypted.sql', 'migrations/0003_admin.sql']) {
     const sql = readFileSync(file, 'utf8')
       .split('\n')
       .filter((l) => !l.trim().startsWith('--'))
@@ -279,6 +279,101 @@ describe('API', () => {
     expect((await call('/api/me', { token })).status).toBe(401);
     const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM backups WHERE user_id = ?').bind('user-5').first<{ n: number }>();
     expect(left!.n).toBe(0);
+  });
+
+  it('quản trị: người thường bị chặn ở cả 4 route mới', async () => {
+    const u = await login({ sub: 'adm-u1', email: 'thuong@example.com' });
+    const post = (path: string, body: object) => call(path, { method: 'POST', token: u.token, body: JSON.stringify(body) });
+    expect((await post('/api/admin/lock', { userId: 'adm-u1', locked: true })).status).toBe(403);
+    expect((await post('/api/admin/transfer', { fromUserId: 'adm-u1', toEmail: 'x@example.com' })).status).toBe(403);
+    expect((await post('/api/admin/delete', { userId: 'adm-u1', confirmEmail: 'thuong@example.com' })).status).toBe(403);
+    expect((await call('/api/admin/log', { token: u.token })).status).toBe(403);
+  });
+
+  it('khóa và mở khóa; admin không tự khóa / tự xóa mình', async () => {
+    const admin = await login({ sub: 'admin-1', email: 'admin@example.com' });
+    const u = await login({ sub: 'lock-1', email: 'khoa@example.com' });
+    await call('/api/backups', { method: 'POST', token: u.token, body: new Uint8Array([1]) });
+    const id = ((await (await call('/api/backups', { token: u.token })).json()) as { id: string }[])[0].id;
+    const post = (path: string, body: object) => call(path, { method: 'POST', token: admin.token, body: JSON.stringify(body) });
+
+    expect((await post('/api/admin/lock', { userId: 'lock-1', locked: true })).status).toBe(200);
+    const msg = 'Tài khoản đã bị khóa. Hãy liên hệ chủ app để được hỗ trợ';
+    const res = await call('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential: await googleToken({ sub: 'lock-1', email: 'khoa@example.com' }) }) });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: string }).error).toBe(msg);
+    expect((await call('/api/me', { token: u.token })).status).toBe(403);
+    expect((await call('/api/backups', { method: 'POST', token: u.token, body: new Uint8Array([1]) })).status).toBe(403);
+    expect((await call(`/api/backups/${id}`, { token: u.token })).status).toBe(403);
+    const list = (await (await call('/api/admin/users?q=khoa@', { token: admin.token })).json()) as { locked: boolean; backupCount: number }[];
+    expect(list[0]).toMatchObject({ locked: true, backupCount: 1 });
+
+    expect((await post('/api/admin/lock', { userId: 'lock-1', locked: false })).status).toBe(200);
+    expect((await call('/api/me', { token: u.token })).status).toBe(200);
+    expect((await call(`/api/backups/${id}`, { token: u.token })).status).toBe(200);
+    await login({ sub: 'lock-1', email: 'khoa@example.com' });
+
+    expect((await post('/api/admin/lock', { userId: 'admin-1', locked: true })).status).toBe(400);
+    expect((await post('/api/admin/delete', { userId: 'admin-1', confirmEmail: 'admin@example.com' })).status).toBe(400);
+    const log = (await (await call('/api/admin/log', { token: admin.token })).json()) as { action: string }[];
+    expect(log.map((l) => l.action)).toEqual(expect.arrayContaining(['lock', 'unlock']));
+  });
+
+  it('chuyển gói và bản sao lưu sang email mới', async () => {
+    const admin = await login({ sub: 'admin-1', email: 'admin@example.com' });
+    const a = await login({ sub: 'tr-a', email: 'cu@example.com' });
+    const b = await login({ sub: 'tr-b', email: 'Moi@example.com' });
+    const post = (body: object) => call('/api/admin/transfer', { method: 'POST', token: admin.token, body: JSON.stringify(body) });
+    const now = Date.now();
+    await env.DB.prepare('UPDATE users SET paid_until = ? WHERE id = ?').bind(now + 100 * DAY, 'tr-a').run();
+    await env.DB.prepare('UPDATE users SET paid_until = ? WHERE id = ?').bind(now + 10 * DAY, 'tr-b').run();
+    for (let i = 0; i < 5; i++) {
+      await call('/api/backups', { method: 'POST', token: a.token, body: new Uint8Array([i + 1]) });
+      await call('/api/backups', { method: 'POST', token: b.token, body: new Uint8Array([i + 11]) });
+    }
+
+    expect((await post({ fromUserId: 'tr-a', toEmail: 'chuadangnhap@example.com' })).status).toBe(404);
+    expect((await post({ fromUserId: 'tr-a', toEmail: 'CU@example.com' })).status).toBe(400);
+
+    const ok = await post({ fromUserId: 'tr-a', toEmail: 'moi@EXAMPLE.com' });
+    expect(ok.status).toBe(200);
+    const row = (id: string) => env.DB.prepare('SELECT paid_until FROM users WHERE id = ?').bind(id).first<{ paid_until: number }>();
+    const days = ((await row('tr-b'))!.paid_until - now) / DAY;
+    expect(days).toBeGreaterThan(109.9);
+    expect(days).toBeLessThan(110.1);
+    expect((await row('tr-a'))!.paid_until).toBe(0);
+    const count = (id: string) => env.DB.prepare('SELECT COUNT(*) AS n FROM backups WHERE user_id = ?').bind(id).first<{ n: number }>();
+    expect((await count('tr-a'))!.n).toBe(0);
+    expect((await count('tr-b'))!.n).toBe(7);
+    const orphans = await env.DB.prepare('SELECT COUNT(*) AS n FROM backup_chunks WHERE backup_id NOT IN (SELECT id FROM backups)').first<{ n: number }>();
+    expect(orphans!.n).toBe(0);
+    const log = await env.DB.prepare("SELECT detail FROM admin_log WHERE action = 'transfer' AND user_id = 'tr-a'").first<{ detail: string }>();
+    expect(log!.detail).toContain('→ moi@example.com, 100 ngày, 5 bản');
+
+    // Người nhận đang bị khóa thì không chuyển
+    await env.DB.prepare('UPDATE users SET locked_at = ? WHERE id = ?').bind(now, 'tr-a').run();
+    expect((await post({ fromUserId: 'tr-b', toEmail: 'cu@example.com' })).status).toBe(400);
+  });
+
+  it('xóa tài khoản bằng quản trị: giữ lịch sử tiền, ghi nhật ký', async () => {
+    const admin = await login({ sub: 'admin-1', email: 'admin@example.com' });
+    const u = await login({ sub: 'del-1', email: 'xoa@example.com' });
+    await call('/api/backups', { method: 'POST', token: u.token, body: new Uint8Array([1, 2]) });
+    const post = (body: object) => call('/api/admin/delete', { method: 'POST', token: admin.token, body: JSON.stringify(body) });
+    await call('/api/admin/activate', { method: 'POST', token: admin.token, body: JSON.stringify({ userId: 'del-1', plan: 'month' }) });
+
+    expect((await post({ userId: 'del-1', confirmEmail: 'sai@example.com' })).status).toBe(400);
+    const still = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE id = ?').bind('del-1').first<{ n: number }>();
+    expect(still!.n).toBe(1);
+
+    expect((await post({ userId: 'del-1', confirmEmail: 'XOA@example.com' })).status).toBe(200);
+    const n = async (sql: string) => (await env.DB.prepare(sql).bind('del-1').first<{ n: number }>())!.n;
+    expect(await n('SELECT COUNT(*) AS n FROM users WHERE id = ?')).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM backups WHERE user_id = ?')).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM payments WHERE user_id = ?')).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM admin_log WHERE action = 'delete' AND user_id = ?")).toBe(1);
+    const orphans = await env.DB.prepare('SELECT COUNT(*) AS n FROM backup_chunks WHERE backup_id NOT IN (SELECT id FROM backups)').first<{ n: number }>();
+    expect(orphans!.n).toBe(0);
   });
 
   it('đường dẫn lạ trả 404, cấu hình công khai không lộ bí mật', async () => {

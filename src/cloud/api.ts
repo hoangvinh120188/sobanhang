@@ -37,6 +37,16 @@ export interface AdminUser extends Me {
   id: string;
   createdAt: number;
   lastBackupAt: number | null;
+  locked: boolean;
+  backupCount: number;
+}
+
+export interface AdminLogRow {
+  createdAt: number;
+  adminEmail: string;
+  action: 'lock' | 'unlock' | 'transfer' | 'delete';
+  userEmail: string;
+  detail: string;
 }
 
 const TOKEN_KEY = 'sbh.session';
@@ -173,5 +183,18 @@ export async function deleteCloudAccount() {
 
 export const adminListUsers = (q: string) => getJson<AdminUser[]>(`/admin/users?q=${encodeURIComponent(q)}`);
 
-export const adminActivate = (userId: string, plan: 'month' | 'year') =>
+const postJson = <T>(path: string, body: unknown) => getJson<T>(path, { method: 'POST', body: JSON.stringify(body) });
+
+// Lỗi 403 (tài khoản bị khóa / không có quyền) chỉ báo lỗi, không đăng xuất: chỉ 401 mới đăng xuất.
+export const adminLock = (userId: string, locked: boolean) => postJson<unknown>('/admin/lock', { userId, locked });
+
+export const adminTransfer = (fromUserId: string, toEmail: string) =>
+  postJson<{ ok: boolean; days: number; backups: number }>('/admin/transfer', { fromUserId, toEmail });
+
+export const adminDelete = (userId: string, confirmEmail: string) =>
+  postJson<{ ok: boolean }>('/admin/delete', { userId, confirmEmail });
+
+export const adminLog = () => getJson<AdminLogRow[]>('/admin/log');
+
+export const adminActivate =(userId: string, plan: 'month' | 'year') =>
   getJson<Me>('/admin/activate', { method: 'POST', body: JSON.stringify({ userId, plan }) });
