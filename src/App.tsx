@@ -30,6 +30,7 @@ import { DisplayPage } from './features/settings/DisplayPage';
 import { MorePage } from './features/settings/MorePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { TablesPage } from './features/settings/TablesPage';
+import { ShiftPage } from './features/shift/ShiftPage';
 import { DialogHost } from './ui/dialogs';
 import { Shell } from './ui/Layout';
 
@@ -128,6 +129,7 @@ function AuthenticatedApp({ settings, publicRoutes }: { settings: Settings; publ
           <Route path="customers" element={<CustomersPage />} />
           <Route path="tables" element={<TablesPage />} />
           <Route path="cash" element={guard(<CashPage />)} />
+          <Route path="ca" element={guard(<ShiftPage />)} />
           <Route path="backup" element={guard(<BackupPage />)} />
           <Route path="tai-khoan" element={guard(<AccountPage />)} />
           <Route path="hien-thi" element={guard(<DisplayPage />)} />

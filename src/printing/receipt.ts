@@ -25,6 +25,7 @@ export function orderQrPayload(order: Pick<Order, 'total' | 'code'>, settings: S
     accountNo: settings.bank.accountNo,
     amount: order.total,
     memo: `DH ${order.code}`,
+    reference: settings.bank.reference,
   });
 }
 

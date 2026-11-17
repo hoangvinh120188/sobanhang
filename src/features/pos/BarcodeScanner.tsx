@@ -8,9 +8,24 @@ const Detector = (globalThis as any).BarcodeDetector;
 export const scannerSupported = () => typeof Detector === 'function' && !!navigator.mediaDevices?.getUserMedia;
 
 /** Quét mã vạch bằng camera sau. Gọi onDetect một lần rồi đóng. */
-export function BarcodeScanner({ onDetect, onClose }: { onDetect: (code: string) => void; onClose: () => void }) {
+export function BarcodeScanner({
+  onDetect,
+  onClose,
+  formats,
+  title = 'Quét mã vạch',
+  hint = 'Đưa mã vạch vào giữa khung hình',
+}: {
+  onDetect: (code: string) => void;
+  onClose: () => void;
+  formats?: string[];
+  title?: string;
+  hint?: string;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const onDetectRef = useRef(onDetect);
+  onDetectRef.current = onDetect;
   const [error, setError] = useState('');
+  const formatsKey = formats?.join(',') ?? '';
 
   useEffect(() => {
     let stream: MediaStream | undefined;
@@ -24,14 +39,19 @@ export function BarcodeScanner({ onDetect, onClose }: { onDetect: (code: string)
         const video = videoRef.current!;
         video.srcObject = stream;
         await video.play();
-        const detector = new Detector();
+        let detector: InstanceType<typeof Detector>;
+        try {
+          detector = formatsKey ? new Detector({ formats: formatsKey.split(',') }) : new Detector();
+        } catch {
+          detector = new Detector();
+        }
         timer = setInterval(async () => {
           if (done || video.readyState < 2) return;
           try {
             const codes = await detector.detect(video);
             if (codes.length && !done) {
               done = true;
-              onDetect(String(codes[0].rawValue));
+              onDetectRef.current(String(codes[0].rawValue));
             }
           } catch {
             // khung hình lỗi thì thử khung sau
@@ -47,10 +67,10 @@ export function BarcodeScanner({ onDetect, onClose }: { onDetect: (code: string)
       if (timer) clearInterval(timer);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [onDetect]);
+  }, [formatsKey]);
 
   return (
-    <Modal title="Quét mã vạch" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       {error ? (
         <p className="py-8 text-center text-red-600">{error}</p>
       ) : (
@@ -58,7 +78,7 @@ export function BarcodeScanner({ onDetect, onClose }: { onDetect: (code: string)
           <video ref={videoRef} className="aspect-[4/3] w-full object-cover" muted playsInline />
         </div>
       )}
-      <p className="mt-3 text-center text-sm text-stone-500">Đưa mã vạch vào giữa khung hình</p>
+      <p className="mt-3 text-center text-sm text-stone-500">{hint}</p>
     </Modal>
   );
 }

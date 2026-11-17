@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { saveSettings, useSettings } from '../../db/hooks';
 import { BUSINESS_LABELS, MODULE_PRESETS, quickNotesOf, type BusinessType, type Modules } from '../../db/schema';
 import { BANKS, bankReady } from '../../domain/vietqr';
 import { bluetoothSupported, forgetPrinter } from '../../printing/escpos';
+import { forgetUsbPrinter, usbSupported } from '../../printing/usb';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Field, readImage, Toggle } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
+import { BankQrScan } from './BankQrScan';
 
 const MODULE_INFO: [keyof Modules, string, string][] = [
   ['modifiers', 'Size, topping', 'Chọn size, thêm topping khi bấm món'],
@@ -20,9 +22,20 @@ const MODULE_INFO: [keyof Modules, string, string][] = [
 export function SettingsPage() {
   const s = useSettings();
   const knownBank = BANKS.some((b) => b.bin === s.bank.bin);
+  const [scanningBankQr, setScanningBankQr] = useState(false);
+  const [accountNo, setAccountNo] = useState(s.bank.accountNo);
+  const [otherBin, setOtherBin] = useState(s.bank.bin === '0' ? '' : s.bank.bin);
   const [newQuickNote, setNewQuickNote] = useState('');
   const showQuickNotes = s.businessType !== 'retail' || s.quickNotes !== undefined;
   const quickNotes = quickNotesOf(s);
+
+  useEffect(() => {
+    setAccountNo(s.bank.accountNo);
+  }, [s.bank.accountNo]);
+
+  useEffect(() => {
+    setOtherBin(s.bank.bin === '0' ? '' : s.bank.bin);
+  }, [s.bank.bin]);
 
   const addQuickNote = async () => {
     const v = newQuickNote.trim();
@@ -103,11 +116,18 @@ export function SettingsPage() {
           <p className="text-sm text-stone-500">
             Để hiện mã QR đúng số tiền khi khách chuyển khoản. Thông tin chỉ lưu trên máy này.
           </p>
+          <button type="button" className="btn-secondary" onClick={() => setScanningBankQr(true)}>
+            <Icon name="scan" size={20} /> Quét mã QR nhận tiền
+          </button>
           <Field label="Ngân hàng">
             <select
               className="input"
               value={knownBank ? s.bank.bin : s.bank.bin ? 'other' : ''}
-              onChange={(e) => saveSettings({ bank: { ...s.bank, bin: e.target.value === 'other' ? '0' : e.target.value } })}
+              onChange={(e) => {
+                const nextBank = { ...s.bank, bin: e.target.value === 'other' ? '0' : e.target.value };
+                delete nextBank.reference;
+                void saveSettings({ bank: nextBank });
+              }}
             >
               <option value="">Chưa chọn</option>
               {BANKS.map((b) => (
@@ -124,8 +144,16 @@ export function SettingsPage() {
                 className="input"
                 inputMode="numeric"
                 maxLength={6}
-                defaultValue={s.bank.bin === '0' ? '' : s.bank.bin}
-                onBlur={(e) => saveSettings({ bank: { ...s.bank, bin: e.target.value.trim() || '0' } })}
+                value={otherBin}
+                onChange={(e) => setOtherBin(e.target.value)}
+                onBlur={() => {
+                  const nextBin = otherBin.trim() || '0';
+                  if (nextBin !== s.bank.bin) {
+                    const nextBank = { ...s.bank, bin: nextBin };
+                    delete nextBank.reference;
+                    void saveSettings({ bank: nextBank });
+                  }
+                }}
               />
             </Field>
           )}
@@ -133,8 +161,17 @@ export function SettingsPage() {
             <input
               className="input"
               inputMode="numeric"
-              defaultValue={s.bank.accountNo}
-              onBlur={(e) => saveSettings({ bank: { ...s.bank, accountNo: e.target.value.replace(/\s/g, '') } })}
+              value={accountNo}
+              onChange={(e) => setAccountNo(e.target.value)}
+              onBlur={() => {
+                const nextAccountNo = accountNo.replace(/\s/g, '');
+                setAccountNo(nextAccountNo);
+                if (nextAccountNo !== s.bank.accountNo) {
+                  const nextBank = { ...s.bank, accountNo: nextAccountNo };
+                  delete nextBank.reference;
+                  void saveSettings({ bank: nextBank });
+                }
+              }}
             />
           </Field>
           <Field label="Tên chủ tài khoản">
@@ -173,6 +210,7 @@ export function SettingsPage() {
               {[
                 { value: 'off' as const, label: 'Không' },
                 ...(bluetoothSupported() ? [{ value: 'bluetooth' as const, label: 'Máy in Bluetooth' }] : []),
+                ...(usbSupported() ? [{ value: 'usb' as const, label: 'Máy in USB' }] : []),
                 { value: 'system' as const, label: 'Máy in thường' },
               ].map((opt) => (
                 <button
@@ -195,10 +233,11 @@ export function SettingsPage() {
             className="btn-secondary"
             onClick={() => {
               forgetPrinter();
+              void forgetUsbPrinter();
               toast('Lần in tới sẽ hỏi chọn lại máy in');
             }}
           >
-            Chọn lại máy in Bluetooth
+            Chọn lại máy in
           </button>
         </section>
 
@@ -287,6 +326,18 @@ export function SettingsPage() {
           </section>
         )}
       </div>
+      {scanningBankQr && (
+        <BankQrScan
+          onClose={() => setScanningBankQr(false)}
+          onPick={async ({ bin, accountNo: scannedAccountNo, reference }) => {
+            const nextBank = { ...s.bank, bin, accountNo: scannedAccountNo, reference };
+            if (!reference) delete nextBank.reference;
+            await saveSettings({ bank: nextBank });
+            setScanningBankQr(false);
+            toast('Đã điền tài khoản. Hãy kiểm tra lại tên chủ tài khoản');
+          }}
+        />
+      )}
     </Page>
   );
 }

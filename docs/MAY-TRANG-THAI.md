@@ -47,4 +47,10 @@ thuê bao còn hạn. Lỗi thì im lặng, lần sau thử lại.
 - `dirty` = có thay đổi chưa lưu. Trước khi thay giỏ bằng đơn khác phải hỏi nếu `dirty`.
 - Giỏ được giữ tạm trong máy ở localStorage (`sbh.cart`, phiên bản 1); tắt app / tải lại trang không mất, khi mở lại mà đơn chờ đã đóng thì xoá giỏ.
 
+## 7. Ca bán — `src/domain/shift.ts`
+
+- Trạng thái: `chưa mở` → `đang mở` (`closedAt` trống, không `deletedAt`) → `đã chốt` (`closedAt` có giá trị, lưu `countedCash`, `summary`, `note`).
+- Mỗi lúc chỉ có tối đa một ca `đang mở`: `openShift` kiểm tra trong transaction, đang có ca mở sẽ báo lỗi `'Đang có ca chưa chốt'`; ca `đã chốt` không chốt lại được (`closeShift` báo lỗi `'Ca này đã chốt'`).
+- Công thức tiền mặt phải có trong khoảng `[openedAt, closedAt hoặc bây giờ]`: `expectedCash = openingCash + cashSales + debtCollected + cashIn - cashOut - cashRefunds` (`cashRefunds`: đơn tiền mặt bán trước ca, huỷ trong ca; chuyển khoản chỉ để xem, không cộng vào két; đơn đã huỷ và bản ghi xoá mềm bỏ qua; thu nợ chỉ tính dòng `amount < 0` không có `orderId`).
+
 ## Còn để ngỏ

@@ -22,6 +22,7 @@ export function MorePage() {
     { to: '/customers', label: 'Khách hàng & nợ', hint: 'Sổ nợ, thu nợ', icon: 'users', show: m.debt },
     { to: '/tables', label: 'Bàn', hint: 'Thêm, đổi tên bàn', icon: 'table', show: m.tables },
     { to: '/cash', label: 'Thu chi khác', hint: 'Tiền điện, mặt bằng, mua lặt vặt', icon: 'cash', show: true },
+    { to: '/ca', label: 'Chốt ca', hint: 'Mở ca, đếm két cuối ca', icon: 'clock', show: true },
     { to: '/backup', label: 'Sao lưu dữ liệu', hint: 'Xuất file, khôi phục, chuyển máy', icon: 'download', show: true },
     { to: '/settings', label: 'Cài đặt', hint: 'Tên tiệm, ngân hàng, máy in, tính năng', icon: 'settings', show: true },
     { to: '/huong-dan-cai', label: 'Hướng dẫn cài', hint: 'Thêm app vào màn hình chính', icon: 'phone', show: true },

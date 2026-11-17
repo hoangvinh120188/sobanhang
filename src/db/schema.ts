@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type BusinessType = 'cart' | 'cafe' | 'retail';
 
@@ -17,6 +17,7 @@ export interface BankInfo {
   bin: string;
   accountNo: string;
   accountName: string;
+  reference?: string;
 }
 
 export interface Settings {
@@ -33,7 +34,7 @@ export interface Settings {
   paperWidth: 58 | 80;
   lastBackupAt?: number;
   /** Tự in hóa đơn khi thu tiền. Không có = 'off' */
-  autoPrint?: 'off' | 'bluetooth' | 'system';
+  autoPrint?: 'off' | 'bluetooth' | 'usb' | 'system';
   /** Bật nút "Báo bếp". Không có = false */
   kitchenTicket?: boolean;
   /** Danh sách ghi chú nhanh cho từng món. Không có = mặc định theo loại hình */
@@ -182,6 +183,27 @@ export interface CashEntry extends Base {
   at: number;
 }
 
+export interface ShiftSummary {
+  cashSales: number;
+  transferSales: number;
+  debtCollected: number;
+  cashIn: number;
+  cashOut: number;
+  /** Tiền trả lại khách khi huỷ đơn tiền mặt bán ở ca trước. Bản ghi cũ không có = 0 */
+  cashRefunds?: number;
+  expectedCash: number;
+  orderCount: number;
+}
+
+export interface Shift extends Base {
+  openedAt: number;
+  openingCash: number;
+  closedAt?: number;
+  countedCash?: number;
+  summary?: ShiftSummary;
+  note?: string;
+}
+
 export class ShopDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
   categories!: EntityTable<Category, 'id'>;
@@ -195,6 +217,7 @@ export class ShopDB extends Dexie {
   purchases!: EntityTable<Purchase, 'id'>;
   stockMovements!: EntityTable<StockMovement, 'id'>;
   cashEntries!: EntityTable<CashEntry, 'id'>;
+  shifts!: EntityTable<Shift, 'id'>;
 
   constructor(name = 'quanly-shop') {
     super(name);
@@ -212,6 +235,9 @@ export class ShopDB extends Dexie {
       purchases: 'id, at',
       stockMovements: 'id, productId, refId, at',
       cashEntries: 'id, at',
+    });
+    this.version(2).stores({
+      shifts: 'id, openedAt, closedAt',
     });
   }
 }
@@ -231,6 +257,7 @@ export const TABLE_NAMES = [
   'purchases',
   'stockMovements',
   'cashEntries',
+  'shifts',
 ] as const;
 
 export const MODULE_PRESETS: Record<BusinessType, Modules> = {
