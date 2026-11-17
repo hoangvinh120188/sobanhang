@@ -28,7 +28,7 @@ export function CustomersPage() {
       title="Khách hàng & nợ"
       back="/more"
       actions={
-        <button className="btn-primary mr-1 px-3" onClick={() => setAdding(true)}>
+        <button className="btn-primary mr-2 shrink-0 px-3 whitespace-nowrap" onClick={() => setAdding(true)}>
           <Icon name="plus" size={20} /> Thêm
         </button>
       }
@@ -40,7 +40,7 @@ export function CustomersPage() {
               Đang nợ
             </button>
             <span className="ml-auto text-sm text-stone-600">
-              Tổng khách nợ: <b className="text-red-600 tabular-nums">{vnd(totalDebt)}</b>
+              Tổng khách nợ: <span className="font-medium text-red-600 tabular-nums">{vnd(totalDebt)}</span>
             </span>
           </div>
         </div>
@@ -50,13 +50,17 @@ export function CustomersPage() {
       {all.length > 0 && list.length === 0 && <Empty>Không tìm thấy.</Empty>}
       <div className="card divide-y divide-stone-100">
         {list.map((c) => (
-          <button key={c.id} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left" onClick={() => setViewing(c.id)}>
+          <button
+            key={c.id}
+            className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-stone-50"
+            onClick={() => setViewing(c.id)}
+          >
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{c.name}</span>
+              <span className="block truncate font-medium text-stone-900">{c.name}</span>
               {c.phone && <span className="block text-sm text-stone-500">{c.phone}</span>}
             </span>
             {c.debt !== 0 && (
-              <span className={`font-semibold tabular-nums ${c.debt > 0 ? 'text-red-600' : 'text-brand-700'}`}>
+              <span className={`font-medium tabular-nums ${c.debt > 0 ? 'text-red-600' : 'text-stone-700'}`}>
                 {c.debt > 0 ? vnd(c.debt) : `Dư ${vnd(-c.debt)}`}
               </span>
             )}
@@ -147,7 +151,7 @@ function CustomerDetail({ customerId, onClose }: { customerId: string; onClose: 
           <span className="label">Thu nợ</span>
           <div className="flex gap-2">
             <MoneyInput value={amount} onChange={setAmount} placeholder="Số tiền khách trả" />
-            <button className="btn-soft shrink-0" onClick={() => setAmount(customer.debt)}>
+            <button className="btn-secondary shrink-0" onClick={() => setAmount(customer.debt)}>
               Trả hết
             </button>
           </div>
@@ -157,7 +161,7 @@ function CustomerDetail({ customerId, onClose }: { customerId: string; onClose: 
         </div>
       )}
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <div className="mt-6 grid grid-cols-2 gap-3">
         <Field label="Tên">
           <input className="input" defaultValue={customer.name} onBlur={(e) => e.target.value.trim() && patch({ name: e.target.value.trim() })} />
         </Field>
@@ -166,16 +170,16 @@ function CustomerDetail({ customerId, onClose }: { customerId: string; onClose: 
         </Field>
       </div>
 
-      <div className="label mt-5">Sổ nợ</div>
+      <div className="label mt-6">Sổ nợ</div>
       {entries?.length === 0 && <p className="text-sm text-stone-500">Chưa có ghi nợ nào.</p>}
       <div className="divide-y divide-stone-100">
         {entries?.map((e) => (
-          <div key={e.id} className="flex items-center gap-3 py-2 text-sm">
+          <div key={e.id} className="flex min-h-14 items-center gap-3 py-2 text-sm">
             <span className="min-w-0 flex-1">
-              <span className="block font-medium">{e.note || (e.amount > 0 ? 'Ghi nợ' : 'Trả nợ')}</span>
+              <span className="block font-medium text-stone-900">{e.note || (e.amount > 0 ? 'Ghi nợ' : 'Trả nợ')}</span>
               <span className="block text-stone-500">{fmtDateTime(e.at)}</span>
             </span>
-            <span className={`font-semibold tabular-nums ${e.amount > 0 ? 'text-red-600' : 'text-brand-700'}`}>
+            <span className={`font-medium tabular-nums ${e.amount > 0 ? 'text-red-600' : 'text-stone-900'}`}>
               {e.amount > 0 ? '+' : '-'}
               {vnd(Math.abs(e.amount))}
             </span>
@@ -183,7 +187,7 @@ function CustomerDetail({ customerId, onClose }: { customerId: string; onClose: 
         ))}
       </div>
 
-      <button className="btn-soft mt-5 w-full text-red-600" onClick={remove}>
+      <button className="btn-secondary mt-6 w-full text-red-600" onClick={remove}>
         Xóa khách hàng
       </button>
     </Modal>

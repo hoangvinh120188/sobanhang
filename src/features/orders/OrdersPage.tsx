@@ -13,9 +13,9 @@ import { useCart } from '../pos/cartStore';
 import { ReceiptModal } from '../pos/ReceiptModal';
 
 const STATUS: Record<OrderStatus, { label: string; cls: string }> = {
-  paid: { label: 'Đã thanh toán', cls: 'bg-brand-100 text-brand-800' },
+  paid: { label: 'Đã thanh toán', cls: 'bg-stone-100 text-stone-700' },
   open: { label: 'Đang chờ', cls: 'bg-amber-100 text-amber-900' },
-  cancelled: { label: 'Đã huỷ', cls: 'bg-stone-200 text-stone-600' },
+  cancelled: { label: 'Đã huỷ', cls: 'bg-stone-200 text-stone-500' },
 };
 
 const statusLabel = (o: Order) =>
@@ -49,7 +49,7 @@ export function OrdersPage() {
             />
             <div className="text-right">
               <div className="text-xs text-stone-500">Đã thu trong ngày</div>
-              <div className="font-semibold tabular-nums">{vnd(paidTotal)}</div>
+              <div className="font-medium text-stone-900 tabular-nums">{vnd(paidTotal)}</div>
             </div>
           </div>
           <div className="no-scrollbar flex gap-2 overflow-x-auto">
@@ -63,13 +63,17 @@ export function OrdersPage() {
       }
     >
       {orders && list.length === 0 && <Empty>Không có đơn nào.</Empty>}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         {list.map((o) => (
-          <button key={o.id} className="card flex min-h-16 items-center gap-3 px-4 py-2 text-left" onClick={() => setViewing(o.id)}>
+          <button
+            key={o.id}
+            className="card flex min-h-16 items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-stone-50"
+            onClick={() => setViewing(o.id)}
+          >
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="font-semibold">{o.code}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS[o.status].cls}`}>
+                <span className="font-medium text-stone-900">{o.code}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS[o.status].cls}`}>
                   {statusLabel(o)}
                 </span>
               </span>
@@ -80,7 +84,7 @@ export function OrdersPage() {
                 {o.paymentMethod && ` · ${PAYMENT_LABELS[o.paymentMethod]}`}
               </span>
             </span>
-            <span className={`font-semibold tabular-nums ${o.status === 'cancelled' ? 'text-stone-400 line-through' : ''}`}>
+            <span className={`font-medium tabular-nums ${o.status === 'cancelled' ? 'text-stone-500 line-through' : 'text-stone-900'}`}>
               {vnd(o.total)}
             </span>
           </button>
@@ -130,7 +134,7 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
         footer={
           <div className="flex gap-2">
             {order.status !== 'cancelled' && (
-              <button className="btn-soft text-red-600" onClick={cancel}>
+              <button className="btn-secondary text-red-600" onClick={cancel}>
                 Huỷ đơn
               </button>
             )}
@@ -139,14 +143,14 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
                 Bán tiếp
               </button>
             )}
-            <button className={order.status === 'open' ? 'btn-outline' : 'btn-primary flex-1'} onClick={() => setPrinting(order)}>
+            <button className={order.status === 'open' ? 'btn-secondary' : 'btn-primary flex-1'} onClick={() => setPrinting(order)}>
               {order.status === 'open' ? 'Tạm tính' : 'Xem / in hóa đơn'}
             </button>
           </div>
         }
       >
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS[order.status].cls}`}>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS[order.status].cls}`}>
             {statusLabel(order)}
           </span>
           <span>{fmtDateTime(order.paidAt ?? order.createdAt)}</span>
@@ -156,7 +160,7 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
         <div className="divide-y divide-stone-100">
           {order.items.map((it) => (
             <div key={it.id} className="flex gap-3 py-2">
-              <span className="w-8 font-semibold tabular-nums">{it.qty}×</span>
+              <span className="w-8 font-medium tabular-nums">{it.qty}×</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{it.name}</span>
                 {it.modifiers.length > 0 && (

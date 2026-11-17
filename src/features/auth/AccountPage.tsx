@@ -49,15 +49,15 @@ export function AccountPage() {
 
   return (
     <Page title="Tài khoản" back="/more">
-      <div className="flex flex-col gap-3 p-3">
+      <div className="flex flex-col gap-3">
         {me ? (
           <div className="card p-4">
-            <div className="font-semibold">{me.name || 'Tài khoản Google'}</div>
+            <div className="font-medium text-stone-900">{me.name || 'Tài khoản Google'}</div>
             <div className="truncate text-sm text-stone-500">{me.email}</div>
-            <div className={`mt-3 rounded-xl p-3 font-semibold ${bad ? 'bg-red-50 text-red-800' : 'bg-brand-50 text-brand-800'}`}>{status}</div>
+            <div className={`mt-3 rounded-xl p-3 font-medium ${bad ? 'bg-red-50 text-red-800' : 'bg-stone-100 text-stone-900'}`}>{status}</div>
             <div className="mt-3 rounded-xl bg-stone-100 p-3">
               <div className="text-sm text-stone-500">Mã chuyển khoản của bạn</div>
-              <div className="text-xl font-semibold tracking-wider">{me.payCode}</div>
+              <div className="text-xl font-semibold text-stone-900 tabular-nums">{me.payCode}</div>
             </div>
           </div>
         ) : (
@@ -65,7 +65,7 @@ export function AccountPage() {
         )}
 
         <div className="card p-4">
-          <h2 className="font-semibold">Mã PIN</h2>
+          <h2 className="font-medium text-stone-900">Mã PIN</h2>
           <div className="mt-2">
             <Toggle
               checked={sellFree}
@@ -74,7 +74,7 @@ export function AccountPage() {
               hint="Hợp tiệm có nhân viên: bán hàng không cần mã, chỉ hỏi mã khi vào báo cáo, hàng hóa, cài đặt."
             />
           </div>
-          <button type="button" className="btn-outline mt-3 w-full" onClick={() => setPinFlow('verify-change')}>
+          <button type="button" className="btn-secondary mt-3 w-full" onClick={() => setPinFlow('verify-change')}>
             Đổi mã PIN
           </button>
         </div>
@@ -83,11 +83,11 @@ export function AccountPage() {
           Gia hạn / sao lưu đám mây
         </Link>
         {me?.isAdmin && (
-          <Link to="/admin" className="text-center font-semibold text-brand-700 underline">
+          <Link to="/admin" className="btn-ghost">
             Trang quản trị
           </Link>
         )}
-        <button className="btn-outline" onClick={signOut}>
+        <button className="btn-secondary" onClick={signOut}>
           Đăng xuất
         </button>
       </div>

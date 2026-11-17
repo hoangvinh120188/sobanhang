@@ -66,11 +66,11 @@ export function DialogHost() {
     <>
       {confirm && (
         <div className="fixed inset-0 z-[58] flex items-center justify-center bg-black/50 p-6">
-          <div role="alertdialog" className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-xl">
-            <h2 className="text-lg font-semibold">{confirm.title}</h2>
+          <div role="alertdialog" className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-5">
+            <h2 className="text-lg font-semibold text-stone-900">{confirm.title}</h2>
             {confirm.message && <p className="mt-2 text-stone-600">{confirm.message}</p>}
-            <div className="mt-5 flex gap-2">
-              <button className="btn-soft flex-1" onClick={() => close(false)}>
+            <div className="mt-6 flex gap-3">
+              <button className="btn-secondary flex-1" onClick={() => close(false)}>
                 Không
               </button>
               <button className={`${confirm.danger ? 'btn-danger' : 'btn-primary'} flex-1`} onClick={() => close(true)}>
@@ -85,13 +85,13 @@ export function DialogHost() {
           <div
             key={t.id}
             role="status"
-            className={`max-w-full text-sm font-semibold text-white shadow-lg ${t.kind === 'error' ? 'bg-red-600' : 'bg-stone-900'} ${t.action ? 'pointer-events-auto flex items-center gap-2 rounded-2xl py-1 pr-2 pl-4' : 'rounded-full px-4 py-2'}`}
+            className={`max-w-full text-sm font-medium text-white ${t.kind === 'error' ? 'bg-red-600' : 'bg-stone-900'} ${t.action ? 'pointer-events-auto flex items-center gap-2 rounded-2xl py-1 pr-2 pl-4' : 'rounded-full px-4 py-2'}`}
           >
             <span className="min-w-0 flex-1 break-words">{t.text}</span>
             {t.action && (
               <button
                 type="button"
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-bold whitespace-nowrap ${t.kind === 'error' ? 'bg-white/20 text-white' : 'text-brand-200 hover:bg-white/10 active:bg-white/20'}`}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-medium whitespace-nowrap transition-colors duration-150 ${t.kind === 'error' ? 'bg-white/20 text-white' : 'text-brand-200 hover:bg-white/10 active:bg-white/20'}`}
                 onClick={() => runAction(t)}
               >
                 {t.action.label}

@@ -96,8 +96,8 @@ export function CloudSection() {
 
   if (!signedIn || !me) {
     return (
-      <div className="card border-brand-200 bg-brand-50 p-4">
-        <h2 className="flex items-center gap-2 font-semibold text-brand-800">
+      <div className="card p-4">
+        <h2 className="flex items-center gap-2 font-medium text-stone-900">
           <Icon name="download" /> Sao lưu đám mây tự động
         </h2>
         <p className="mt-1 text-stone-700">
@@ -114,7 +114,7 @@ export function CloudSection() {
             <GoogleButton clientId={config.googleClientId} />
           )}
         </div>
-        <button className="mt-3 w-full text-center text-sm font-semibold text-brand-700 underline" onClick={() => setRestoring(true)}>
+        <button className="btn-ghost mt-3 w-full" onClick={() => setRestoring(true)}>
           Đã có tài khoản? Lấy lại dữ liệu từ đám mây
         </button>
         {restoring && <CloudRestore onClose={() => setRestoring(false)} onRestored={() => useCart.getState().clear()} />}
@@ -127,13 +127,13 @@ export function CloudSection() {
 
   return (
     <div className="card p-4">
-      <h2 className="flex items-center gap-2 font-semibold">
+      <h2 className="flex items-center gap-2 font-medium text-stone-900">
         <Icon name="download" /> Sao lưu đám mây
       </h2>
       <p className="mt-1 truncate text-sm text-stone-500">{me.email}</p>
 
-      <div className={`mt-3 rounded-xl p-3 ${!me.active ? 'bg-red-50 text-red-800' : daysLeft <= 7 ? 'bg-amber-100 text-amber-900' : 'bg-brand-50 text-brand-800'}`}>
-        <div className="font-semibold">
+      <div className={`mt-3 rounded-xl p-3 ${!me.active ? 'bg-red-50 text-red-800' : daysLeft <= 7 ? 'bg-amber-100 text-amber-900' : 'bg-stone-100 text-stone-900'}`}>
+        <div className="font-medium">
           {!me.active
             ? 'Gói đã hết hạn, app không tự sao lưu nữa'
             : `${onTrial ? 'Đang dùng thử' : 'Đang hoạt động'}, còn ${daysLeft} ngày (đến ${fmtDate(me.activeUntil)})`}
@@ -143,20 +143,20 @@ export function CloudSection() {
 
       <p className="mt-3 text-sm text-stone-500">
         Lần sao lưu lên mây gần nhất:{' '}
-        <b className="text-stone-800">{lastCloudBackupAt ? fmtDateTime(lastCloudBackupAt) : 'chưa có'}</b>
+        <span className="font-medium text-stone-800">{lastCloudBackupAt ? fmtDateTime(lastCloudBackupAt) : 'chưa có'}</span>
         {me.active && '. App tự sao lưu mỗi ngày khi có mạng.'}
       </p>
 
       {hasKey ? (
         <div className="mt-3 flex items-center gap-3 rounded-xl bg-stone-100 p-3">
-          <p className="min-w-0 flex-1 text-sm font-semibold text-stone-800">Đã khóa bằng mật khẩu sao lưu</p>
-          <button className="btn-outline" onClick={changePassword}>
+          <p className="min-w-0 flex-1 text-sm font-medium text-stone-800">Đã khóa bằng mật khẩu sao lưu</p>
+          <button className="btn-secondary shrink-0" onClick={changePassword}>
             Đặt mật khẩu mới
           </button>
         </div>
       ) : (
         <div className="mt-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-3">
-          <h3 className="font-semibold text-amber-900">Đặt mật khẩu sao lưu</h3>
+          <h3 className="font-medium text-amber-900">Đặt mật khẩu sao lưu</h3>
           <p className="mt-1 text-sm text-amber-900">
             Bản sao lưu trên mạng được khóa bằng mật khẩu này. Quên mật khẩu thì không ai lấy lại được bản trên mạng (dữ liệu trên máy vẫn còn).
           </p>
@@ -173,30 +173,30 @@ export function CloudSection() {
           </button>
         )}
         {(!me.active || daysLeft <= 14) && (
-          <button className={me.active ? 'btn-outline' : 'btn-primary'} onClick={() => setRenewing(true)}>
+          <button className={!me.active && hasKey ? 'btn-primary' : 'btn-secondary'} onClick={() => setRenewing(true)}>
             Gia hạn
           </button>
         )}
-        <button className="btn-outline" onClick={() => setRestoring(true)}>
+        <button className="btn-secondary" onClick={() => setRestoring(true)}>
           Lấy lại từ đám mây
         </button>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {me.active && daysLeft > 14 && (
-          <button className="font-semibold text-brand-700 underline" onClick={() => setRenewing(true)}>
+          <button className="inline-flex min-h-11 items-center font-medium text-stone-700 underline" onClick={() => setRenewing(true)}>
             Gia hạn sớm
           </button>
         )}
         {me.isAdmin && (
-          <Link to="/admin" className="font-semibold text-brand-700 underline">
+          <Link to="/admin" className="inline-flex min-h-11 items-center font-medium text-stone-700 underline">
             Quản trị
           </Link>
         )}
-        <button className="text-stone-500 underline" onClick={logout}>
+        <button className="inline-flex min-h-11 items-center text-stone-500 underline" onClick={logout}>
           Đăng xuất
         </button>
-        <button className="text-stone-500 underline" onClick={removeAccount}>
+        <button className="inline-flex min-h-11 items-center text-stone-500 underline" onClick={removeAccount}>
           Xóa tài khoản đám mây
         </button>
       </div>
@@ -219,7 +219,7 @@ export function CloudSection() {
 
 function Rule({ ok, children }: { ok: boolean; children: string }) {
   return (
-    <li className={`flex items-center gap-2 text-sm ${ok ? 'font-semibold text-brand-700' : 'text-stone-500'}`}>
+    <li className={`flex items-center gap-2 text-sm ${ok ? 'font-medium text-stone-900' : 'text-stone-500'}`}>
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">{ok ? <Icon name="check" /> : <span className="h-1.5 w-1.5 rounded-full bg-stone-400" />}</span>
       {children}
     </li>
@@ -308,7 +308,7 @@ function PinGateModal({ onClose, onPassed }: { onClose: () => void; onPassed: ()
     <Modal title="Nhập mã PIN" onClose={onClose}>
       <div className="flex flex-col items-center">
         <p className="text-center text-stone-600">Nhập mã PIN để đặt mật khẩu sao lưu mới.</p>
-        {wrong > 0 && <p className="mt-1 text-sm font-semibold text-red-600">Mã PIN chưa đúng, thử lại nhé</p>}
+        {wrong > 0 && <p className="mt-1 text-sm font-medium text-red-600">Mã PIN chưa đúng, thử lại nhé</p>}
         <PinPad value={pin} onChange={setPin} onComplete={(v) => void submit(v)} disabled={checking} error={wrong > 0} shakeKey={wrong} />
       </div>
     </Modal>
@@ -334,17 +334,21 @@ function RenewModal({ config, me, onClose }: { config: CloudConfig; me: Me; onCl
 
   return (
     <Modal title="Gia hạn sao lưu đám mây" onClose={onClose}>
-      <div className="flex gap-2">
+      <div className="flex gap-3">
         {(['year', 'month'] as const).map((p) => (
           <button
             key={p}
             aria-pressed={plan === p}
             onClick={() => setPlan(p)}
-            className={`flex-1 rounded-2xl border-2 p-3 text-left ${plan === p ? 'border-brand-600 bg-brand-50' : 'border-stone-200'}`}
+            className={`flex-1 rounded-2xl border-2 p-3 text-left transition-colors duration-150 ${plan === p ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-white'}`}
           >
-            <span className="block font-semibold">{p === 'year' ? '1 năm' : '1 tháng'}</span>
-            <span className="block text-lg font-semibold tabular-nums">{vnd(p === 'year' ? config.priceYear : config.priceMonth)}</span>
-            {p === 'year' && saved > 0 && <span className="block text-sm text-brand-700">Tiết kiệm {vnd(saved)}</span>}
+            <span className="block font-medium text-stone-900">{p === 'year' ? '1 năm' : '1 tháng'}</span>
+            <span className="block text-lg font-semibold text-stone-900 tabular-nums">{vnd(p === 'year' ? config.priceYear : config.priceMonth)}</span>
+            {p === 'year' && saved > 0 && (
+              <span className={`block text-sm ${plan === p ? 'text-brand-700' : 'text-stone-600'}`}>
+                Tiết kiệm {vnd(saved)}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -352,11 +356,11 @@ function RenewModal({ config, me, onClose }: { config: CloudConfig; me: Me; onCl
       {ready ? (
         <div className="mt-4 text-center">
           {qr && <img src={qr} alt="Mã QR chuyển khoản" className="mx-auto w-60 max-w-full rounded-xl" />}
-          <div className="mt-2 font-semibold">{config.pay.accountName}</div>
+          <div className="mt-2 font-medium text-stone-900">{config.pay.accountName}</div>
           <div className="text-sm text-stone-600">STK {config.pay.accountNo}</div>
           <div className="mt-2 rounded-xl bg-stone-100 p-3">
             <div className="text-sm text-stone-500">Nội dung chuyển khoản (ghi đúng để được kích hoạt)</div>
-            <div className="text-2xl font-semibold tracking-wider">{me.payCode}</div>
+            <div className="text-2xl font-semibold text-stone-900 tabular-nums">{me.payCode}</div>
           </div>
           <p className="mt-3 text-sm text-stone-600">
             Quét mã bằng app ngân hàng. Sau khi nhận được tiền, gói sẽ được kích hoạt trong vòng 24 giờ.
@@ -364,7 +368,8 @@ function RenewModal({ config, me, onClose }: { config: CloudConfig; me: Me; onCl
         </div>
       ) : (
         <p className="mt-4 rounded-xl bg-stone-100 p-4 text-stone-600">
-          Chưa có thông tin chuyển khoản. Hãy liên hệ người cung cấp ứng dụng và báo mã <b>{me.payCode}</b>.
+          Chưa có thông tin chuyển khoản. Hãy liên hệ người cung cấp ứng dụng và báo mã{' '}
+          <span className="font-medium text-stone-900">{me.payCode}</span>.
         </p>
       )}
     </Modal>

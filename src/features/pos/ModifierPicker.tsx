@@ -41,7 +41,7 @@ export function ModifierPicker({
       footer={
         <div className="flex items-center gap-3">
           <Stepper value={qty} onChange={setQty} min={1} />
-          <button className="btn-primary flex-1" onClick={() => onAdd(modifiers, qty)}>
+          <button className="btn-primary btn-lg min-w-0 flex-1 tabular-nums" onClick={() => onAdd(modifiers, qty)}>
             Thêm · {vnd(price)}
           </button>
         </div>

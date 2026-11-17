@@ -8,12 +8,16 @@ export function Modal({
   children,
   footer,
   wide,
+  hideHeader,
+  flush,
 }: {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  hideHeader?: boolean;
+  flush?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -29,16 +33,23 @@ export function Modal({
       <div
         role="dialog"
         aria-modal
-        className={`flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-xl sm:rounded-3xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}
+        aria-label={hideHeader && typeof title === 'string' ? title : undefined}
+        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}
       >
-        <div className="flex items-center gap-2 border-b border-stone-200 py-2 pr-2 pl-5">
-          <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h2>
-          <button className="btn-icon" onClick={onClose} aria-label="Đóng">
-            <Icon name="x" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
-        {footer && <div className="pb-safe border-t border-stone-200 p-3">{footer}</div>}
+        {!hideHeader && (
+          <div className="flex min-h-14 shrink-0 items-center gap-2 border-b border-stone-200 py-2 pr-2 pl-4">
+            <h2 className="min-w-0 flex-1 truncate text-lg font-semibold text-stone-900">{title}</h2>
+            <button className="btn-icon" onClick={onClose} aria-label="Đóng">
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
+        {flush ? (
+          <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        )}
+        {footer && <div className="bottom-bar">{footer}</div>}
       </div>
     </div>
   );

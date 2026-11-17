@@ -114,17 +114,13 @@ export function PinLock({
           />
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           {onCancel && (
-            <button type="button" className="btn-outline min-w-28" onClick={onCancel}>
+            <button type="button" className="btn-secondary min-w-28" onClick={onCancel}>
               Hủy
             </button>
           )}
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center justify-center px-3 text-sm font-semibold text-brand-700 underline"
-            onClick={onForgot}
-          >
+          <button type="button" className="btn-ghost" onClick={onForgot}>
             Quên mã PIN?
           </button>
         </div>

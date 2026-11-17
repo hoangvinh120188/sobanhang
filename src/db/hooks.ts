@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, useContext } from 'react';
-import { db, type Settings } from './schema';
+import { db, type Order, type Settings } from './schema';
 
 export const SettingsContext = createContext<Settings | null>(null);
 
@@ -45,4 +45,18 @@ export function useOpenOrders() {
   return useLiveQuery(async () =>
     (await db.orders.where('status').equals('open').toArray()).sort((a, b) => a.createdAt - b.createdAt),
   );
+}
+
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Đơn bán theo số đã thu tiền trong 24 giờ qua và đang chờ làm, cũ nhất trước. */
+export async function listWaitingOrders(now = Date.now()): Promise<Order[]> {
+  const rows = await db.orders.where('paidAt').aboveOrEqual(now - DAY_MS).toArray();
+  return rows
+    .filter((o) => o.status === 'paid' && o.serving === 'waiting')
+    .sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0) || a.createdAt - b.createdAt || a.code.localeCompare(b.code));
+}
+
+export function useWaitingOrders() {
+  return useLiveQuery(() => listWaitingOrders());
 }

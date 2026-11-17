@@ -37,7 +37,7 @@ export function InventoryPage() {
       title="Tồn kho"
       back="/more"
       actions={
-        <Link to="/purchase" className="btn-primary mr-1 px-3">
+        <Link to="/purchase" className="btn-primary mr-2 shrink-0 px-3 whitespace-nowrap">
           <Icon name="truck" size={20} /> Nhập hàng
         </Link>
       }
@@ -49,7 +49,7 @@ export function InventoryPage() {
               Sắp hết ({lowCount})
             </button>
             <span className="ml-auto text-sm text-stone-600">
-              Giá trị kho: <b className="tabular-nums">{vnd(value)}</b>
+              Giá trị kho: <span className="font-medium text-stone-900 tabular-nums">{vnd(value)}</span>
             </span>
           </div>
         </div>
@@ -65,14 +65,18 @@ export function InventoryPage() {
       {tracked.length > 0 && list.length === 0 && <Empty>Không có hàng phù hợp.</Empty>}
       <div className="card divide-y divide-stone-100">
         {list.map((p) => (
-          <button key={p.id} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left" onClick={() => setViewing(p.id)}>
+          <button
+            key={p.id}
+            className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-stone-50"
+            onClick={() => setViewing(p.id)}
+          >
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{p.name}</span>
+              <span className="block truncate font-medium text-stone-900">{p.name}</span>
               <span className="block text-sm text-stone-500">Giá vốn {vnd(p.cost)}</span>
             </span>
-            <span className={`text-right font-semibold tabular-nums ${isLow(p) ? 'text-red-600' : ''}`}>
+            <span className={`text-right font-medium tabular-nums ${isLow(p) ? 'text-red-600' : 'text-stone-900'}`}>
               {fmt(p.stock)} <span className="text-sm font-normal">{p.unit}</span>
-              {isLow(p) && <span className="block text-xs font-semibold">Sắp hết</span>}
+              {isLow(p) && <span className="block text-xs font-medium">Sắp hết</span>}
             </span>
           </button>
         ))}
@@ -122,16 +126,16 @@ function StockDetail({ productId, onClose }: { productId: string; onClose: () =>
         </button>
       </div>
 
-      <div className="label mt-5">Lịch sử gần đây</div>
+      <div className="label mt-6">Lịch sử gần đây</div>
       {moves?.length === 0 && <p className="text-sm text-stone-500">Chưa có biến động.</p>}
       <div className="divide-y divide-stone-100">
         {moves?.map((m) => (
-          <div key={m.id} className="flex items-center gap-3 py-2 text-sm">
+          <div key={m.id} className="flex min-h-14 items-center gap-3 py-2 text-sm">
             <span className="min-w-0 flex-1">
-              <span className="block font-medium">{m.note || MOVE_LABELS[m.type]}</span>
+              <span className="block font-medium text-stone-900">{m.note || MOVE_LABELS[m.type]}</span>
               <span className="block text-stone-500">{fmtDateTime(m.at)}</span>
             </span>
-            <span className={`font-semibold tabular-nums ${m.qty < 0 ? 'text-red-600' : 'text-brand-700'}`}>
+            <span className={`font-medium tabular-nums ${m.qty < 0 ? 'text-red-600' : 'text-stone-900'}`}>
               {m.qty > 0 ? '+' : ''}
               {fmt(m.qty)}
             </span>

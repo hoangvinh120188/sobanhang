@@ -72,6 +72,7 @@ export async function saveOpenOrder(draft: OrderDraft): Promise<Order> {
 export async function payOrder(
   draft: OrderDraft,
   pay: { method: PaymentMethod; cashReceived?: number },
+  opts?: { serving?: boolean },
 ): Promise<Order> {
   if (pay.method === 'debt' && !draft.customerId) throw new Error('Bán ghi nợ cần chọn khách hàng');
   return db.transaction(
@@ -79,12 +80,16 @@ export async function payOrder(
     [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries],
     async () => {
       const at = Date.now();
+      const built = await buildOrder(draft, at);
+      const items = opts?.serving ? built.items.map((i) => ({ ...i, sentQty: i.qty })) : built.items;
       const order: Order = {
-        ...(await buildOrder(draft, at)),
+        ...built,
+        items,
         status: 'paid',
         paymentMethod: pay.method,
         cashReceived: pay.method === 'cash' ? pay.cashReceived : undefined,
         paidAt: at,
+        ...(opts?.serving ? { serving: 'waiting' as const } : {}),
       };
       await db.orders.put(order);
       for (const it of order.items) {

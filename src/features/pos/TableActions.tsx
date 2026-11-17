@@ -93,7 +93,7 @@ export function TableActions({ onClose, onPay }: { onClose: () => void; onPay: (
     mode === 'merge' ? (
       <button
         type="button"
-        className="btn-primary w-full"
+        className="btn-primary btn-lg w-full"
         disabled={selectedIds.length === 0 || busy}
         onClick={handleMerge}
       >
@@ -101,11 +101,11 @@ export function TableActions({ onClose, onPay }: { onClose: () => void; onPay: (
       </button>
     ) : mode === 'split' ? (
       <div className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between px-1">
+        <div className="flex items-baseline justify-between">
           <span className="text-stone-600">Tiền phần tách</span>
-          <span className="text-xl font-semibold tabular-nums">{vnd(splitTotal)}</span>
+          <span className="text-2xl font-semibold text-stone-900 tabular-nums">{vnd(splitTotal)}</span>
         </div>
-        <button type="button" className="btn-primary w-full" disabled={!hasAnyPick || busy} onClick={handleSplit}>
+        <button type="button" className="btn-primary btn-lg w-full" disabled={!hasAnyPick || busy} onClick={handleSplit}>
           Tách ra và thu tiền
         </button>
       </div>
@@ -119,45 +119,45 @@ export function TableActions({ onClose, onPay }: { onClose: () => void; onPay: (
       wide={mode === 'move'}
     >
       {mode === 'menu' && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           <button
             type="button"
-            className="btn-outline min-h-16 w-full justify-between px-4 text-left"
+            className="btn-secondary min-h-16 w-full justify-between px-4 py-3 text-left"
             onClick={() => setMode('move')}
           >
             <span>
-              <span className="block text-base font-semibold">Chuyển bàn</span>
+              <span className="block text-base font-medium text-stone-900">Chuyển bàn</span>
               <span className="block text-sm font-normal text-stone-500">Chuyển đơn sang bàn trống khác</span>
             </span>
-            <Icon name="right" size={20} className="shrink-0 text-stone-400" />
+            <Icon name="right" size={20} className="shrink-0 text-stone-500" />
           </button>
           <button
             type="button"
-            className="btn-outline min-h-16 w-full justify-between px-4 text-left"
+            className="btn-secondary min-h-16 w-full justify-between px-4 py-3 text-left"
             onClick={() => setMode('merge')}
           >
             <span>
-              <span className="block text-base font-semibold">Gộp bàn</span>
+              <span className="block text-base font-medium text-stone-900">Gộp bàn</span>
               <span className="block text-sm font-normal text-stone-500">Gộp các đơn mở khác vào đơn này</span>
             </span>
-            <Icon name="right" size={20} className="shrink-0 text-stone-400" />
+            <Icon name="right" size={20} className="shrink-0 text-stone-500" />
           </button>
           <button
             type="button"
-            className="btn-outline min-h-16 w-full justify-between px-4 text-left"
+            className="btn-secondary min-h-16 w-full justify-between px-4 py-3 text-left"
             onClick={() => setMode('split')}
           >
             <span>
-              <span className="block text-base font-semibold">Tách hóa đơn</span>
+              <span className="block text-base font-medium text-stone-900">Tách hóa đơn</span>
               <span className="block text-sm font-normal text-stone-500">Tách một phần món để tính tiền riêng</span>
             </span>
-            <Icon name="right" size={20} className="shrink-0 text-stone-400" />
+            <Icon name="right" size={20} className="shrink-0 text-stone-500" />
           </button>
         </div>
       )}
 
       {mode !== 'menu' && (
-        <button type="button" className="btn-soft mb-3 px-3" disabled={busy} onClick={() => setMode('menu')}>
+        <button type="button" className="btn-ghost mb-3 px-3" disabled={busy} onClick={() => setMode('menu')}>
           <Icon name="back" size={18} /> Quay lại
         </button>
       )}
@@ -169,16 +169,16 @@ export function TableActions({ onClose, onPay }: { onClose: () => void; onPay: (
           freeGroups.map((g) => (
             <div key={g.area || '__none'} className="mb-3 last:mb-0">
               {g.label && <div className="label">{g.label}</div>}
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                 {g.tables.map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     disabled={busy}
                     onClick={() => handleMove({ id: t.id, name: t.name })}
-                    className="flex min-h-16 flex-col items-center justify-center rounded-2xl border-2 border-stone-200 bg-white p-2 text-center font-semibold hover:border-brand-600 hover:bg-brand-50 active:scale-[0.98]"
+                    className="flex min-h-16 flex-col items-center justify-center rounded-2xl border-2 border-stone-200 bg-white p-3 text-center text-lg font-semibold text-stone-900 tabular-nums transition-[transform,background-color] duration-150 hover:border-stone-900 hover:bg-stone-50 active:scale-[0.98]"
                   >
-                    <span className="w-full break-words leading-tight">{t.name}</span>
+                    <span className="w-full leading-tight break-words">{t.name}</span>
                   </button>
                 ))}
               </div>
@@ -190,7 +190,7 @@ export function TableActions({ onClose, onPay }: { onClose: () => void; onPay: (
         (otherOrders.length === 0 ? (
           <Empty>Không có đơn mở nào khác để gộp.</Empty>
         ) : (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-3">
             {otherOrders.map((o) => {
               const checked = selectedIds.includes(o.id);
               return (
@@ -201,22 +201,22 @@ export function TableActions({ onClose, onPay }: { onClose: () => void; onPay: (
                   aria-checked={checked}
                   disabled={busy}
                   onClick={() => toggleMergeId(o.id)}
-                  className={`flex min-h-14 items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left ${checked ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-white'}`}
+                  className={`flex min-h-14 items-center gap-3 rounded-2xl border-2 px-4 py-2 text-left transition-colors duration-150 ${checked ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-white'}`}
                 >
                   <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${checked ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-300 bg-white'}`}
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 ${checked ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-300 bg-white'}`}
                   >
                     {checked && <Icon name="check" size={16} />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">
+                    <span className="block font-medium text-stone-900">
                       {o.tableName ?? 'Mang đi'} · {o.code}
                     </span>
                     <span className="block truncate text-sm text-stone-500">
                       {fmtTime(o.createdAt)} · {o.items.map((i) => `${i.qty} ${i.name}`).join(', ')}
                     </span>
                   </span>
-                  <span className="shrink-0 font-semibold tabular-nums">{vnd(o.total)}</span>
+                  <span className="shrink-0 font-medium text-stone-900 tabular-nums">{vnd(o.total)}</span>
                 </button>
               );
             })}
@@ -228,9 +228,9 @@ export function TableActions({ onClose, onPay }: { onClose: () => void; onPay: (
           {cart.items.map((it) => {
             const pickedQty = picks[it.id] ?? 0;
             return (
-              <div key={it.id} className="flex items-center gap-2 py-2.5">
+              <div key={it.id} className="flex min-h-14 items-center gap-2 py-3">
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{it.name}</div>
+                  <div className="font-medium text-stone-900">{it.name}</div>
                   {it.modifiers.length > 0 && (
                     <div className="text-sm text-stone-500">{it.modifiers.map((m) => m.name).join(', ')}</div>
                   )}

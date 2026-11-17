@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import type { Order, Settings } from '../db/schema';
 import { fmt } from '../domain/money';
 import { lineTotal, PAYMENT_LABELS, unitPrice } from '../domain/order';
+import { orderNumber } from '../domain/serving';
 import { fmtDateTime } from '../domain/util';
 import { bankReady, buildVietQR } from '../domain/vietqr';
 
@@ -103,6 +104,39 @@ export function createTicketCanvas(paperWidth: 58 | 80) {
     y += h;
   };
 
+  const callNumberBox = (num: number) => {
+    const text = String(num);
+    const labelPx = size(20);
+    const numPx = size(96);
+    const padX = size(24);
+    const padTop = size(10);
+    const padBottom = size(6);
+
+    ctx.font = `700 ${numPx}px ${FONT}`;
+    const numW = ctx.measureText(text).width;
+    const boxW = Math.min(W - PAD * 2, Math.max(size(220), Math.ceil(numW + padX * 2)));
+    const boxX = Math.round((W - boxW) / 2);
+    const boxY = y;
+
+    const labelStep = labelPx;
+    const numAdvance = Math.round(numPx * 0.98);
+    const boxH = padTop + labelStep + numAdvance + padBottom;
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#000';
+    ctx.strokeRect(boxX + 1.5, boxY + 1.5, boxW - 3, boxH - 3);
+
+    ctx.fillStyle = '#000';
+    ctx.textAlign = 'center';
+    ctx.font = `700 ${labelPx}px ${FONT}`;
+    ctx.fillText('SỐ', W / 2, boxY + padTop);
+
+    ctx.font = `700 ${numPx}px ${FONT}`;
+    ctx.fillText(text, W / 2, boxY + padTop + labelStep);
+
+    y = boxY + boxH;
+  };
+
   const crop = () => {
     const out = document.createElement('canvas');
     out.width = W;
@@ -111,7 +145,7 @@ export function createTicketCanvas(paperWidth: 58 | 80) {
     return out;
   };
 
-  return { W, PAD, scale, center, row, rule, space, drawImage, crop };
+  return { W, PAD, scale, center, row, rule, space, drawImage, callNumberBox, crop };
 }
 
 /**
@@ -134,6 +168,11 @@ export async function renderReceipt(order: Order, settings: Settings): Promise<H
     }
   }
   center(settings.shopName, 30, true);
+  if (order.serving) {
+    t.space(6);
+    t.callNumberBox(orderNumber(order));
+    t.space(8);
+  }
   center(settings.address, 20);
   center(settings.phone ? `ĐT: ${settings.phone}` : '', 20);
   t.space(6);

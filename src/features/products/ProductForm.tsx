@@ -85,7 +85,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
         footer={
           <div className="flex gap-2">
             {product && (
-              <button className="btn-soft text-red-600" onClick={remove} aria-label="Xóa">
+              <button className="btn-secondary text-red-600" onClick={remove} aria-label="Xóa">
                 <Icon name="trash" size={20} />
               </button>
             )}
@@ -196,7 +196,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
             <span className="label">Ảnh (không bắt buộc)</span>
             <div className="flex items-center gap-3">
               {f.image && <img src={f.image} alt="" className="h-16 w-16 rounded-xl object-cover" />}
-              <label className="btn-outline cursor-pointer">
+              <label className="btn-secondary cursor-pointer">
                 {f.image ? 'Đổi ảnh' : 'Chọn ảnh'}
                 <input
                   type="file"
@@ -209,7 +209,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
                 />
               </label>
               {f.image && (
-                <button type="button" className="btn-soft" onClick={() => set('image', '')}>
+                <button type="button" className="btn-secondary" onClick={() => set('image', '')}>
                   Bỏ ảnh
                 </button>
               )}

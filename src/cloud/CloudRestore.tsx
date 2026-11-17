@@ -71,18 +71,23 @@ export function CloudRestore({ onClose, onRestored }: { onClose: () => void; onR
       )}
       {signedIn && list === null && <Empty>Đang tải danh sách...</Empty>}
       {signedIn && list?.length === 0 && <Empty>Tài khoản này chưa có bản sao lưu nào trên đám mây.</Empty>}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         {signedIn &&
           list?.map((b, i) => (
-            <button key={b.id} disabled={busy} className="card flex min-h-16 items-center gap-3 px-4 py-2 text-left disabled:opacity-40" onClick={() => restore(b)}>
+            <button
+              key={b.id}
+              disabled={busy}
+              className="card flex min-h-16 items-center gap-3 p-4 text-left transition-colors duration-150 hover:bg-stone-50 disabled:opacity-40"
+              onClick={() => restore(b)}
+            >
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold">
-                  {fmtDateTime(b.createdAt)} {i === 0 && <span className="text-sm font-normal text-brand-700">· mới nhất</span>}
+                <span className="block font-medium text-stone-900">
+                  {fmtDateTime(b.createdAt)} {i === 0 && <span className="text-sm font-normal text-stone-600">· mới nhất</span>}
                 </span>
                 <span className="block truncate text-sm text-stone-500">
                   {b.shopName || 'Tiệm'} · {fmt(b.orderCount)} đơn · {b.device}
                 </span>
-                <span className={`block text-sm ${b.encrypted ? 'text-brand-700' : 'text-amber-700'}`}>
+                <span className={`block text-sm ${b.encrypted ? 'text-stone-600' : 'text-amber-700'}`}>
                   {b.encrypted ? 'Đã khóa' : 'Bản cũ chưa khóa'}
                 </span>
               </span>
@@ -131,7 +136,7 @@ function CodeModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (pass
       <div className="mt-3">
         <PasswordInput value={text} onChange={setText} placeholder="Mật khẩu sao lưu" onEnter={() => void submit()} autoFocus />
       </div>
-      {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
     </Modal>
   );
 }

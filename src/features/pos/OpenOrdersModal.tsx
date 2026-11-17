@@ -19,16 +19,19 @@ function fmtElapsed(from: number, now: number): string {
 
 function OrderRow({ order: o, title, onClick }: { order: Order; title?: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="card flex min-h-16 items-center gap-3 px-4 py-2 text-left">
+    <button
+      onClick={onClick}
+      className="card flex min-h-16 items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-stone-50"
+    >
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">
+        <span className="block font-medium text-stone-900">
           {title ?? `${o.code}${o.customerName ? ` · ${o.customerName}` : ''}`}
         </span>
         <span className="block truncate text-sm text-stone-500">
           {fmtTime(o.createdAt)} · {o.items.map((i) => `${i.qty} ${i.name}`).join(', ')}
         </span>
       </span>
-      <span className="font-semibold tabular-nums">{vnd(o.total)}</span>
+      <span className="font-medium text-stone-900 tabular-nums">{vnd(o.total)}</span>
     </button>
   );
 }
@@ -91,8 +94,8 @@ export function OpenOrdersModal({ onClose, onOpened }: { onClose: () => void; on
   return (
     <Modal title={showTableOrders ? pickedTable.name : 'Bàn & đơn chờ'} onClose={onClose} wide>
       {showTableOrders ? (
-        <div className="flex flex-col gap-2">
-          <button type="button" className="btn-soft self-start px-3" onClick={() => setPickedTableId(null)}>
+        <div className="flex flex-col gap-3">
+          <button type="button" className="btn-ghost self-start px-3" onClick={() => setPickedTableId(null)}>
             <Icon name="back" size={18} /> Tất cả bàn
           </button>
           {pickedOrders.map((o) => (
@@ -106,7 +109,7 @@ export function OpenOrdersModal({ onClose, onOpened }: { onClose: () => void; on
             groups.map((g) => (
               <div key={g.area || '__none'} className="mb-4">
                 {g.label && <div className="label">{g.label}</div>}
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                   {g.tables.map((t) => {
                     const list = byTable.get(t.id) ?? [];
                     const busy = list.length > 0;
@@ -120,19 +123,21 @@ export function OpenOrdersModal({ onClose, onOpened }: { onClose: () => void; on
                           else if (list.length === 1) open(list[0]);
                           else setPickedTableId(t.id);
                         }}
-                        className={`flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 p-2 text-center ${busy ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-white'}`}
+                        className={`flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 bg-white p-3 text-center transition-[transform,background-color] duration-150 hover:bg-stone-50 active:scale-[0.98] ${busy ? 'border-stone-900' : 'border-stone-200'}`}
                       >
-                        <span className="w-full break-words leading-tight font-semibold">{t.name}</span>
+                        <span className="w-full text-lg leading-tight font-semibold break-words text-stone-900 tabular-nums">
+                          {t.name}
+                        </span>
                         {busy ? (
                           <>
-                            <span className="text-sm font-semibold text-stone-900 tabular-nums">{vnd(total)}</span>
+                            <span className="text-sm font-medium text-stone-900 tabular-nums">{vnd(total)}</span>
                             <span className="text-xs text-stone-600">{fmtElapsed(earliest, now)}</span>
                             {list.length > 1 && (
-                              <span className="text-xs font-semibold text-brand-700">{list.length} đơn</span>
+                              <span className="text-xs font-medium text-brand-700">{list.length} đơn</span>
                             )}
                           </>
                         ) : (
-                          <span className="text-sm text-stone-400">Trống</span>
+                          <span className="text-sm text-stone-500">Trống</span>
                         )}
                       </button>
                     );
@@ -142,7 +147,7 @@ export function OpenOrdersModal({ onClose, onOpened }: { onClose: () => void; on
             ))}
 
           {loose.length > 0 && (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3">
               {settings.modules.tables && <div className="label">Đơn mang đi đang chờ</div>}
               {loose.map((o) => (
                 <OrderRow

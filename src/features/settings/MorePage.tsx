@@ -33,8 +33,8 @@ export function MorePage() {
       <p className="mb-3 px-1 text-sm text-stone-500">{BUSINESS_LABELS[settings.businessType]}</p>
 
       {!isInstalled() && (
-        <div className="card mb-3 border-brand-200 bg-brand-50 p-4">
-          <div className="flex items-center gap-2 font-semibold text-brand-800">
+        <div className="card mb-3 p-4">
+          <div className="flex items-center gap-2 font-medium text-stone-900">
             <Icon name="phone" /> Cài ứng dụng lên máy
           </div>
           {installEvent ? (
@@ -46,13 +46,15 @@ export function MorePage() {
             </>
           ) : isIOS() ? (
             <p className="mt-1 text-sm text-stone-700">
-              Trên iPhone: mở bằng <b>Safari</b>, bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên), chọn{' '}
-              <b>Thêm vào MH chính</b>.
+              Trên iPhone: mở bằng <span className="font-medium text-stone-900">Safari</span>, bấm nút{' '}
+              <span className="font-medium text-stone-900">Chia sẻ</span> (ô vuông có mũi tên lên), chọn{' '}
+              <span className="font-medium text-stone-900">Thêm vào MH chính</span>.
             </p>
           ) : (
             <p className="mt-1 text-sm text-stone-700">
-              Mở menu <b>⋮</b> của trình duyệt Chrome, chọn <b>Cài đặt ứng dụng</b> hoặc{' '}
-              <b>Thêm vào màn hình chính</b>.
+              Mở menu <span className="font-medium text-stone-900">⋮</span> của trình duyệt Chrome, chọn{' '}
+              <span className="font-medium text-stone-900">Cài đặt ứng dụng</span> hoặc{' '}
+              <span className="font-medium text-stone-900">Thêm vào màn hình chính</span>.
             </p>
           )}
         </div>
@@ -62,20 +64,24 @@ export function MorePage() {
         {items
           .filter((i) => i.show)
           .map((i) => (
-            <Link key={i.to} to={i.to} className="flex min-h-16 items-center gap-3 px-4 py-2">
+            <Link
+              key={i.to}
+              to={i.to}
+              className="flex min-h-16 items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-stone-50"
+            >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700">
                 <Icon name={i.icon} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{i.label}</span>
+                <span className="block font-medium text-stone-900">{i.label}</span>
                 <span className="block truncate text-sm text-stone-500">{i.hint}</span>
               </span>
-              <Icon name="right" size={18} className="text-stone-400" />
+              <Icon name="right" size={18} className="text-stone-500" />
             </Link>
           ))}
         <button
           type="button"
-          className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left"
+          className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-stone-50"
           onClick={() => {
             try {
               localStorage.removeItem(GUIDE_DONE_KEY);
@@ -89,13 +95,13 @@ export function MorePage() {
             <Icon name="check" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">Xem lại hướng dẫn</span>
+            <span className="block font-medium text-stone-900">Xem lại hướng dẫn</span>
             <span className="block truncate text-sm text-stone-500">3 bước bán hàng</span>
           </span>
-          <Icon name="right" size={18} className="text-stone-400" />
+          <Icon name="right" size={18} className="text-stone-500" />
         </button>
       </div>
-      <p className="mt-4 text-center text-xs text-stone-400">Sổ Bán Hàng · phiên bản {__APP_VERSION__}</p>
+      <p className="mt-4 text-center text-xs text-stone-500">Sổ Bán Hàng · phiên bản {__APP_VERSION__}</p>
     </Page>
   );
 }

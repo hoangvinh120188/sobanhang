@@ -30,7 +30,7 @@ export function PasswordInput({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
       />
-      <button type="button" className="btn-outline min-h-11 shrink-0" onClick={() => setShow((s) => !s)}>
+      <button type="button" className="btn-secondary shrink-0" onClick={() => setShow((s) => !s)}>
         {show ? 'Ẩn' : 'Hiện'}
       </button>
     </div>

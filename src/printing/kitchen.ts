@@ -1,5 +1,6 @@
 import type { Order, Settings } from '../db/schema';
-import type { KitchenLine } from '../domain/table';
+import { orderNumber } from '../domain/serving';
+import { kitchenLines, type KitchenLine } from '../domain/table';
 import { fmtTime } from '../domain/util';
 import { createTicketCanvas } from './receipt';
 
@@ -16,7 +17,11 @@ export async function renderKitchenTicket(
 
   center('PHIẾU BẾP', 28, true);
   t.space(4);
-  center(order.tableName ?? 'Mang đi', 38, true);
+  if (order.serving) {
+    center(`SỐ ${orderNumber(order)}`, 52, true);
+  } else {
+    center(order.tableName ?? 'Mang đi', 38, true);
+  }
   t.space(4);
   row(`Số: ${order.code}`, fmtTime(order.updatedAt || order.createdAt), 20);
   rule();
@@ -36,4 +41,9 @@ export async function renderKitchenTicket(
   rule();
   t.space(PAD + 8);
   return t.crop();
+}
+
+/** Vẽ phiếu bếp cho cả đơn (dùng lúc thu tiền đơn gọi số). */
+export async function renderFullKitchenTicket(order: Order, settings: Settings): Promise<HTMLCanvasElement> {
+  return renderKitchenTicket(order, kitchenLines([], order.items), settings);
 }

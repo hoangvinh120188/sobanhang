@@ -28,16 +28,16 @@ export function LoginPage({ onboarded }: { onboarded: boolean }) {
   ];
 
   return (
-    <div className="public-font flex min-h-full flex-col items-center bg-[#faf8f5] px-4 py-8 text-stone-900">
+    <div className="flex min-h-full flex-col items-center bg-stone-100 px-4 py-8 text-stone-900">
       <div className="flex w-full max-w-sm flex-1 flex-col items-center justify-center text-center">
         <img src="favicon.svg" alt="" className="h-16 w-16" />
-        <div className="mt-3 text-lg font-semibold">Sổ Bán Hàng</div>
+        <div className="mt-3 text-lg font-medium text-stone-600">Sổ Bán Hàng</div>
         <h1 className="mt-6 text-2xl font-semibold">Đăng nhập để bắt đầu</h1>
 
         <ul className="mt-5 flex w-full flex-col gap-2 text-left text-stone-700">
           {benefits.map((b) => (
             <li key={b} className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600" />
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-stone-400" />
               <span>{b}</span>
             </li>
           ))}

@@ -67,7 +67,7 @@ export function TablesPage() {
 
   return (
     <Page title="Bàn" back="/more">
-      <div className="card flex flex-col gap-2 p-3 sm:flex-row">
+      <div className="card flex flex-col gap-2 p-4 sm:flex-row">
         <input
           className="input sm:flex-1"
           aria-label="Tên bàn"
@@ -86,7 +86,7 @@ export function TablesPage() {
             onChange={(e) => setArea(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && add()}
           />
-          <button className="btn-primary min-h-11 shrink-0" onClick={add}>
+          <button className="btn-primary shrink-0" onClick={add}>
             <Icon name="plus" size={20} /> Thêm
           </button>
         </div>
@@ -100,14 +100,14 @@ export function TablesPage() {
       {tables.length === 0 && <Empty>Chưa có bàn nào.</Empty>}
 
       {groups.map((g) => (
-        <div key={g.area || '__none'} className="mt-3">
+        <div key={g.area || '__none'} className="mt-6">
           {g.label && <div className="label px-1">{g.label}</div>}
           <div className="card divide-y divide-stone-100">
             {g.tables.map((t) => (
-              <div key={t.id} className="flex items-start gap-2 py-2 pr-1 pl-3 sm:items-center">
+              <div key={t.id} className="flex min-h-14 items-start gap-2 py-2 pr-2 pl-4 sm:items-center">
                 <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                   <input
-                    className="input min-w-0 flex-1 border-transparent font-semibold"
+                    className="input min-w-0 flex-1 border-transparent font-medium text-stone-900"
                     aria-label="Tên bàn"
                     defaultValue={t.name}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

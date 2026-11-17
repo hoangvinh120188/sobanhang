@@ -25,7 +25,7 @@ export function CustomerPicker({ onPick, onClose }: { onPick: (c: Customer) => v
       <div className="mt-3 flex flex-col gap-1">
         {canAdd && (
           <button
-            className="btn-outline justify-start"
+            className="btn-secondary justify-start"
             onClick={async () => onPick(await createCustomer(q, /^\d{9,11}$/.test(q.trim()) ? q : ''))}
           >
             + Thêm khách “{q.trim()}”
@@ -34,14 +34,14 @@ export function CustomerPicker({ onPick, onClose }: { onPick: (c: Customer) => v
         {list.map((c) => (
           <button
             key={c.id}
-            className="flex min-h-14 items-center gap-3 rounded-xl px-3 text-left hover:bg-stone-100"
+            className="flex min-h-14 items-center gap-3 rounded-xl px-4 text-left transition-colors duration-150 hover:bg-stone-100"
             onClick={() => onPick(c)}
           >
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{c.name}</span>
+              <span className="block truncate font-medium text-stone-900">{c.name}</span>
               {c.phone && <span className="block text-sm text-stone-500">{c.phone}</span>}
             </span>
-            {c.debt > 0 && <span className="text-sm font-semibold text-red-600">Nợ {vnd(c.debt)}</span>}
+            {c.debt > 0 && <span className="text-sm font-medium text-red-600 tabular-nums">Nợ {vnd(c.debt)}</span>}
           </button>
         ))}
         {list.length === 0 && !canAdd && <Empty>Chưa có khách nào. Gõ tên để thêm.</Empty>}

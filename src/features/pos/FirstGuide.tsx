@@ -59,12 +59,12 @@ export function FirstGuide({ onDone }: { onDone: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="first-guide-title"
-        className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-xl"
+        className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-6 text-center"
       >
-        <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+        <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
           <Icon name={current.icon} size={64} />
         </div>
-        <h2 id="first-guide-title" className="mt-4 text-xl font-semibold text-stone-900">
+        <h2 id="first-guide-title" className="mt-4 text-lg font-semibold text-stone-900">
           {current.title}
         </h2>
         <p className="mt-2 text-base text-stone-600">{current.body}</p>
@@ -73,7 +73,7 @@ export function FirstGuide({ onDone }: { onDone: () => void }) {
           {STEPS.map((s, i) => (
             <span
               key={s.title}
-              className={`h-2.5 rounded-full transition-all ${i === step ? 'w-6 bg-brand-600' : 'w-2.5 bg-stone-300'}`}
+              className={`h-2 rounded-full transition-[width,background-color] duration-150 ${i === step ? 'w-6 bg-brand-600' : 'w-2 bg-stone-300'}`}
             />
           ))}
         </div>
@@ -82,11 +82,7 @@ export function FirstGuide({ onDone }: { onDone: () => void }) {
           <button type="button" className="btn-primary w-full" onClick={next}>
             {isLast ? 'Bắt đầu bán' : 'Tiếp'}
           </button>
-          <button
-            type="button"
-            className="min-h-11 w-full text-sm font-semibold text-stone-500 hover:text-stone-700"
-            onClick={finish}
-          >
+          <button type="button" className="btn-ghost w-full" onClick={finish}>
             Bỏ qua
           </button>
         </div>

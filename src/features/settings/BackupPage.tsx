@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { backupFileName, exportBackup, parseBackup, restoreBackup } from '../../backup/backup';
+import { useCloud } from '../../cloud/api';
 import { CloudSection } from '../../cloud/CloudSection';
 import { saveSettings, useSettings } from '../../db/hooks';
 import { fmtDateTime } from '../../domain/util';
@@ -11,6 +12,7 @@ import { useCart } from '../pos/cartStore';
 
 export function BackupPage() {
   const settings = useSettings();
+  const hasCloudPrimary = useCloud((s) => !!(s.config?.googleClientId && s.signedIn && s.me));
   const [busy, setBusy] = useState(false);
 
   const makeFile = async () => {
@@ -67,20 +69,20 @@ export function BackupPage() {
       <div className="flex flex-col gap-3">
         <CloudSection />
         <div className="card p-4">
-          <h2 className="mb-1 font-semibold">Sao lưu bằng file (miễn phí)</h2>
+          <h2 className="mb-1 font-medium text-stone-900">Sao lưu bằng file (miễn phí)</h2>
           <p className="text-stone-700">
             Dữ liệu bán hàng chỉ nằm trên máy này. Nếu mất máy, hỏng máy hoặc xóa dữ liệu trình duyệt thì{' '}
-            <b>mất hết</b>, trừ khi bạn có file sao lưu.
+            <span className="font-medium text-stone-900">mất hết</span>, trừ khi bạn có file sao lưu.
           </p>
           <p className="mt-3 text-sm text-stone-500">
             Lần sao lưu gần nhất:{' '}
-            <b className="text-stone-800">{settings.lastBackupAt ? fmtDateTime(settings.lastBackupAt) : 'chưa có'}</b>
+            <span className="font-medium text-stone-800">{settings.lastBackupAt ? fmtDateTime(settings.lastBackupAt) : 'chưa có'}</span>
           </p>
           <div className="mt-4 flex flex-col gap-2">
-            <button className="btn-primary min-h-12" disabled={busy} onClick={share}>
+            <button className={hasCloudPrimary ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={share}>
               <Icon name="share" size={20} /> Sao lưu và gửi đi
             </button>
-            <button className="btn-outline" disabled={busy} onClick={download}>
+            <button className="btn-secondary" disabled={busy} onClick={download}>
               <Icon name="download" size={20} /> Lưu file vào máy
             </button>
           </div>
@@ -90,11 +92,11 @@ export function BackupPage() {
         </div>
 
         <div className="card p-4">
-          <h2 className="font-semibold">Khôi phục / chuyển sang máy khác</h2>
+          <h2 className="font-medium text-stone-900">Khôi phục / chuyển sang máy khác</h2>
           <p className="mt-1 text-sm text-stone-600">
             Cài ứng dụng trên máy mới rồi chọn file sao lưu ở đây. Dữ liệu đang có trên máy này sẽ bị thay thế.
           </p>
-          <label className={`btn-soft mt-3 w-full cursor-pointer ${busy ? 'pointer-events-none opacity-40' : ''}`}>
+          <label className={`btn-secondary mt-3 w-full cursor-pointer ${busy ? 'pointer-events-none opacity-40' : ''}`}>
             Chọn file sao lưu
             <input
               type="file"

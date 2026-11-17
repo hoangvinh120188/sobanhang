@@ -6,6 +6,7 @@ export type BusinessType = 'cart' | 'cafe' | 'retail';
 
 export interface Modules {
   tables: boolean;
+  callNumber?: boolean;
   modifiers: boolean;
   stock: boolean;
   barcode: boolean;
@@ -123,6 +124,9 @@ export interface Order extends Base {
   cancelledAt?: number;
   /** Id đơn nhận khi đơn này bị gộp đi */
   mergedInto?: string;
+  /** Chỉ có ở đơn bán theo số: đang chờ làm hoặc đã giao */
+  serving?: 'waiting' | 'done';
+  servedAt?: number;
 }
 
 export interface Customer extends Base {
@@ -192,8 +196,8 @@ export class ShopDB extends Dexie {
 
   constructor(name = 'quanly-shop') {
     super(name);
-    // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket) không nằm trong
-    // index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
+    // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket, callNumber, serving,
+    // servedAt) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
     this.version(1).stores({
       settings: 'id',
       categories: 'id, sortOrder',
@@ -228,14 +232,14 @@ export const TABLE_NAMES = [
 ] as const;
 
 export const MODULE_PRESETS: Record<BusinessType, Modules> = {
-  cart: { tables: false, modifiers: true, stock: false, barcode: false, debt: false },
-  cafe: { tables: true, modifiers: true, stock: false, barcode: false, debt: false },
-  retail: { tables: false, modifiers: false, stock: true, barcode: true, debt: true },
+  cart: { tables: false, callNumber: false, modifiers: true, stock: false, barcode: false, debt: false },
+  cafe: { tables: false, callNumber: true, modifiers: true, stock: false, barcode: false, debt: false },
+  retail: { tables: false, callNumber: false, modifiers: false, stock: true, barcode: true, debt: true },
 };
 
 export const BUSINESS_LABELS: Record<BusinessType, string> = {
   cart: 'Xe cafe / tiệm bánh mì',
-  cafe: 'Quán cafe, quán ăn có bàn',
+  cafe: 'Quán cafe, quán ăn',
   retail: 'Tạp hóa, gia dụng, điện nước',
 };
 

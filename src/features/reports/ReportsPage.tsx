@@ -84,7 +84,7 @@ export function ReportsPage() {
     <Page
       title="Báo cáo"
       toolbar={
-        <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3">
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
           {RANGES.map((r) => (
             <button key={r.id} className={`chip ${rangeId === r.id ? 'chip-on' : ''}`} onClick={() => setRangeId(r.id)}>
               {r.label}
@@ -97,7 +97,7 @@ export function ReportsPage() {
         <div className="flex flex-col gap-3">
           <div className="card p-4">
             <div className="text-sm text-stone-500">Doanh thu</div>
-            <div className="text-4xl font-semibold tabular-nums">{vnd(s.revenue)}</div>
+            <div className="text-4xl font-semibold text-brand-700 tabular-nums">{vnd(s.revenue)}</div>
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-stone-100 pt-3">
               <Stat label="Số đơn" value={fmt(s.orderCount)} />
               <Stat label="Trung bình / đơn" value={vnd(s.orderCount ? s.revenue / s.orderCount : 0)} />
@@ -111,7 +111,7 @@ export function ReportsPage() {
           {series.length > 1 && <DailyBars series={series} />}
 
           <div className="card p-4">
-            <h2 className="mb-2 font-semibold">Tiền vào, tiền ra</h2>
+            <h2 className="mb-3 font-medium text-stone-900">Tiền vào, tiền ra</h2>
             <Line label="Bán thu tiền mặt" value={s.byMethod.cash} />
             <Line label="Bán thu chuyển khoản" value={s.byMethod.transfer} />
             {settings.modules.debt && <Line label="Bán ghi nợ (chưa thu)" value={s.byMethod.debt} muted />}
@@ -120,7 +120,7 @@ export function ReportsPage() {
             {settings.modules.stock && <Line label="Nhập hàng" value={-data.purchased} />}
             <Line label="Chi khác" value={-data.cashOut} />
             {s.discount > 0 && <Line label="Đã giảm giá cho khách" value={s.discount} muted />}
-            <div className="mt-2 flex justify-between border-t border-stone-200 pt-2 font-semibold">
+            <div className="mt-2 flex justify-between border-t border-stone-200 pt-2 font-semibold text-stone-900">
               <span>Tiền thực còn lại</span>
               <span className="tabular-nums">
                 {vnd(
@@ -131,21 +131,21 @@ export function ReportsPage() {
           </div>
 
           <div className="card p-4">
-            <h2 className="mb-3 font-semibold">Món bán chạy</h2>
+            <h2 className="mb-3 font-medium text-stone-900">Món bán chạy</h2>
             {s.top.length === 0 && <Empty>Chưa bán được món nào trong khoảng này.</Empty>}
             <div className="flex flex-col gap-3">
-              {s.top.slice(0, 10).map((p) => (
+              {s.top.slice(0, 10).map((p, i) => (
                 <div key={p.name}>
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate font-medium">{p.name}</span>
+                    <span className="min-w-0 truncate font-medium text-stone-900">{p.name}</span>
                     <span className="shrink-0 text-sm tabular-nums">
                       <span className="text-stone-500">{fmt(p.qty)} · </span>
-                      <b>{vnd(p.revenue)}</b>
+                      <span className="font-medium text-stone-900">{vnd(p.revenue)}</span>
                     </span>
                   </div>
-                  <div className="mt-1 h-2 rounded-full bg-stone-100">
+                  <div className="mt-1 h-1.5 rounded-full bg-stone-100">
                     <div
-                      className="h-2 rounded-full bg-brand-600"
+                      className={`h-1.5 rounded-full ${i === 0 ? 'bg-brand-600' : 'bg-stone-900'}`}
                       style={{ width: `${Math.max(2, (p.revenue / s.top[0].revenue) * 100)}%` }}
                     />
                   </div>
@@ -163,7 +163,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="text-xs text-stone-500">{label}</div>
-      <div className="font-semibold tabular-nums">{value}</div>
+      <div className="font-medium text-stone-900 tabular-nums">{value}</div>
     </div>
   );
 }
@@ -190,9 +190,9 @@ function DailyBars({ series }: { series: { dayKey: string; revenue: number; orde
   return (
     <div className="card p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-semibold">Doanh thu theo ngày</h2>
+        <h2 className="font-medium text-stone-900">Doanh thu theo ngày</h2>
         <span className="text-sm text-stone-600 tabular-nums">
-          {shortDay(shown.dayKey)}: <b className="text-stone-900">{vnd(shown.revenue)}</b> · {shown.orderCount} đơn
+          {shortDay(shown.dayKey)}: <span className="font-medium text-stone-900">{vnd(shown.revenue)}</span> · {shown.orderCount} đơn
         </span>
       </div>
       <div className="mt-3 flex h-36 items-end gap-0.5 border-b border-stone-300" onMouseLeave={() => setActive(null)}>
@@ -206,7 +206,7 @@ function DailyBars({ series }: { series: { dayKey: string; revenue: number; orde
             onClick={() => setActive(i)}
           >
             <span
-              className={`mx-auto w-full max-w-6 rounded-t ${i === (active ?? best) ? 'bg-brand-800' : 'bg-brand-600'}`}
+              className={`mx-auto w-full max-w-6 rounded-t transition-colors duration-150 ${i === (active ?? best) ? 'bg-brand-600' : 'bg-stone-300'}`}
               style={{ height: d.revenue > 0 ? `${Math.max(2, (d.revenue / max) * 100)}%` : 0 }}
             />
           </button>

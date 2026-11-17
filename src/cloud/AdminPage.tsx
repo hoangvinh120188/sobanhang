@@ -79,12 +79,12 @@ function ManageModal({ user, onClose, onDone }: { user: AdminUser; onClose: () =
   return (
     <Modal title={user.email} onClose={onClose}>
       <div className="flex flex-col gap-5">
-        <button className="btn-outline w-full" disabled={busy} onClick={lock}>
+        <button className="btn-secondary w-full" disabled={busy} onClick={lock}>
           {user.locked ? 'Mở khóa' : 'Khóa tài khoản'}
         </button>
 
         <div className="flex flex-col gap-2">
-          <div className="font-semibold">Chuyển sang email mới</div>
+          <div className="font-medium text-stone-900">Chuyển sang email mới</div>
           <div className="text-sm text-stone-500">Người nhận phải mở app và đăng nhập bằng email mới trước.</div>
           <input
             className="input"
@@ -100,7 +100,7 @@ function ManageModal({ user, onClose, onDone }: { user: AdminUser; onClose: () =
         </div>
 
         <div className="flex flex-col gap-2">
-          <div className="font-semibold text-red-700">Xóa tài khoản</div>
+          <div className="font-medium text-red-700">Xóa tài khoản</div>
           <div className="text-sm text-stone-500">
             Xóa vĩnh viễn mọi bản sao lưu trên mạng. Gõ lại đúng email của tài khoản để bấm được.
           </div>
@@ -170,19 +170,19 @@ export function AdminPage() {
     >
       {error && <Empty>{error}</Empty>}
       {!error && users?.length === 0 && <Empty>Không tìm thấy tài khoản nào.</Empty>}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         {users?.map((u) => (
           <div key={u.id} className="card p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="truncate font-semibold">{u.email}</div>
-                {u.locked && <div className="text-sm font-semibold text-red-600">Đang khóa</div>}
+                <div className="truncate font-medium text-stone-900">{u.email}</div>
+                {u.locked && <div className="text-sm font-medium text-red-600">Đang khóa</div>}
                 <div className="text-sm text-stone-500">
-                  Mã <b className="text-stone-800">{u.payCode}</b> · tạo {fmtDate(u.createdAt)}
+                  Mã <span className="font-medium text-stone-800">{u.payCode}</span> · tạo {fmtDate(u.createdAt)}
                 </div>
               </div>
               <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${u.active ? (u.paidUntil > u.trialEndsAt ? 'bg-brand-100 text-brand-800' : 'bg-amber-100 text-amber-900') : 'bg-stone-200 text-stone-600'}`}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${u.active ? (u.paidUntil > u.trialEndsAt ? 'bg-stone-900 text-white' : 'bg-amber-100 text-amber-900') : 'bg-stone-200 text-stone-600'}`}
               >
                 {u.active ? (u.paidUntil > u.trialEndsAt ? 'Đã trả tiền' : 'Dùng thử') : 'Hết hạn'}
               </span>
@@ -191,13 +191,13 @@ export function AdminPage() {
               Hạn đến {fmtDate(u.activeUntil)} · sao lưu gần nhất: {u.lastBackupAt ? fmtDateTime(u.lastBackupAt) : 'chưa có'} · {u.backupCount} bản
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button className="btn-outline flex-1" onClick={() => activate(u, 'month')}>
+              <button className="btn-secondary flex-1" onClick={() => activate(u, 'month')}>
                 + 1 tháng
               </button>
-              <button className="btn-primary flex-1" onClick={() => activate(u, 'year')}>
+              <button className="btn-secondary flex-1" onClick={() => activate(u, 'year')}>
                 + 1 năm
               </button>
-              <button className="btn-soft" onClick={() => setManaging(u)}>
+              <button className="btn-secondary" onClick={() => setManaging(u)}>
                 Thêm
               </button>
             </div>
@@ -205,12 +205,12 @@ export function AdminPage() {
         ))}
       </div>
 
-      <h2 className="mt-6 mb-2 text-lg font-semibold">Nhật ký</h2>
+      <h2 className="mt-6 mb-3 text-lg font-medium text-stone-900">Nhật ký</h2>
       {log.length === 0 && <Empty>Chưa có thao tác nào.</Empty>}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         {log.map((l, i) => (
-          <div key={i} className="card p-3 text-sm">
-            <div className="font-semibold">
+          <div key={i} className="card p-4 text-sm">
+            <div className="font-medium text-stone-900">
               {ACTION_TEXT[l.action] ?? l.action} · <span className="break-all">{l.userEmail}</span>
             </div>
             {l.detail && <div className="break-words text-stone-700">{l.detail}</div>}

@@ -60,10 +60,15 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
     if (method === 'debt' && !cart.customerId) return setPicking(true);
     setBusy(true);
     try {
-      const order = await payOrder(cartDraft(useCart.getState()), {
-        method,
-        cashReceived: received >= total ? received : undefined,
-      });
+      const draft = cartDraft(useCart.getState());
+      const order = await payOrder(
+        draft,
+        {
+          method,
+          cashReceived: received >= total ? received : undefined,
+        },
+        { serving: !!settings.modules.callNumber && !draft.tableId },
+      );
       cart.clear();
       onPaid(order);
     } catch (e) {
@@ -81,14 +86,14 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
         title="Thanh toán"
         onClose={onClose}
         footer={
-          <button className="btn-primary min-h-14 w-full text-lg" disabled={busy} onClick={confirm}>
+          <button className="btn-primary btn-lg w-full" disabled={busy} onClick={confirm}>
             {confirmText}
           </button>
         }
       >
         <div className="text-center">
           <div className="text-sm text-stone-500">Khách cần trả</div>
-          <div className="text-4xl font-semibold text-brand-700 tabular-nums">{vnd(total)}</div>
+          <div className="text-[2.5rem] leading-tight font-semibold text-brand-700 tabular-nums">{vnd(total)}</div>
         </div>
 
         <div className="mt-4 flex gap-2">
@@ -111,7 +116,7 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
               {cashSuggestions(total).map((n) => (
                 <button
                   key={n}
-                  className={`chip ${received === n ? 'chip-on' : ''}`}
+                  className={`chip tabular-nums ${received === n ? 'chip-on' : ''}`}
                   onClick={() => setReceived(n)}
                 >
                   {vnd(n)}
@@ -122,7 +127,7 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
             {received > total && (
               <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-100 px-4 py-3 text-amber-900">
                 <span className="font-medium">Tiền thối lại</span>
-                <span className="text-2xl font-semibold tabular-nums">{vnd(received - total)}</span>
+                <span className="text-2xl font-medium tabular-nums">{vnd(received - total)}</span>
               </div>
             )}
             {received > 0 && received < total && (
@@ -136,7 +141,7 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
             {qr ? (
               <>
                 <img src={qr} alt="Mã QR chuyển khoản" className="mx-auto w-64 max-w-full rounded-xl" />
-                <div className="mt-1 font-semibold">{settings.bank.accountName}</div>
+                <div className="mt-2 font-medium text-stone-900">{settings.bank.accountName}</div>
                 <div className="text-sm text-stone-600">
                   STK {settings.bank.accountNo} · Nội dung: {sanitizeMemo(`DH ${orderCode}`)}
                 </div>
@@ -147,7 +152,7 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
             ) : (
               <div className="rounded-xl bg-stone-100 p-4 text-stone-600">
                 Chưa cài tài khoản ngân hàng nên chưa hiện mã QR.{' '}
-                <Link to="/settings" className="font-semibold text-brand-700 underline">
+                <Link to="/settings" className="font-medium text-brand-700 underline">
                   Cài ngay
                 </Link>
                 <br />
@@ -160,13 +165,14 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
         {method === 'debt' && (
           <div className="mt-4">
             <span className="label">Khách ghi nợ</span>
-            <button className="btn-outline w-full justify-between" onClick={() => setPicking(true)}>
+            <button className="btn-secondary w-full justify-between" onClick={() => setPicking(true)}>
               <span>{cart.customerName ?? 'Chọn khách hàng'}</span>
               <span className="text-sm text-stone-500">Đổi</span>
             </button>
             {customer && (
               <p className="mt-2 text-sm text-stone-600">
-                Đang nợ {vnd(customer.debt)} → sau đơn này: <b>{vnd(customer.debt + total)}</b>
+                Đang nợ {vnd(customer.debt)} → sau đơn này:{' '}
+                <span className="font-medium text-stone-900 tabular-nums">{vnd(customer.debt + total)}</span>
               </p>
             )}
           </div>

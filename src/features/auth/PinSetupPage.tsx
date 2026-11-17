@@ -82,7 +82,7 @@ export function PinSetupPage({ mode = 'create', onDone, onCancel }: PinSetupPage
         </div>
 
         {mode === 'change' && onCancel && (
-          <button type="button" className="btn-outline mt-6 min-w-36" disabled={busy} onClick={onCancel}>
+          <button type="button" className="btn-secondary mt-6 min-w-36" disabled={busy} onClick={onCancel}>
             Hủy
           </button>
         )}

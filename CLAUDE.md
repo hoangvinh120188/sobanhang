@@ -40,8 +40,8 @@ File này là quy ước làm việc của Claude trong dự án. Kế hoạch g
   - **Gemini 4 Hydrogen (qua agy) làm việc viết code bình thường** (chủ dự án chốt 16/11/2026, thay Sonnet): giao
     bằng file task + `scripts/agent/run-agy.sh TASK-xxx.md gemini-4-hydrogen-high` (chạy nền). Việc khó, nhiều file
     dùng `gemini-4-hydrogen-xhigh`. Đề bài ghi rõ file, việc cần làm, quy tắc của CLAUDE.md, lệnh kiểm tra.
-  - **Hạn chế dùng Sonnet**: chỉ khi Hydrogen làm sai 2 vòng, hoặc phần lõi (`src/db/schema.ts`, `src/domain/`,
-    `src/backup/`, `worker/`, `migrations/`). Phần lõi Opus vẫn đọc từng dòng.
+  - **Không dùng Sonnet** (chủ dự án chốt 17/11/2026): kể cả phần lõi (`src/db/schema.ts`, `src/domain/`,
+    `src/backup/`, `worker/`, `migrations/`) cũng giao Hydrogen `xhigh`, Opus đọc từng dòng phần lõi.
   - Lỗi người viết code làm sai: trả lại với lỗi cụ thể, tối đa 2 vòng, sau đó Opus tự sửa.
 - **Không dùng Codex.**
 - **agy Gemini 3.8 Flash làm việc phụ** (chủ dự án chốt 12/11/2026): hình ảnh, logo, tìm kiếm tài liệu, tạo dữ liệu
@@ -51,7 +51,7 @@ File này là quy ước làm việc của Claude trong dự án. Kế hoạch g
     `gemini-3.8-flash-medium`. Log ở `.agent-runs/`. agy chỉ chạy được `npm run test`, `npm run build`,
     `node scripts/gen-icons.mjs` (đúng nguyên văn, khai trong `scripts/agent/agy-settings.json`).
   - Claude nghiệm thu: đọc Báo cáo, chạy test + build, mở xem kết quả. Tối đa 2 vòng sửa bằng agy, sau đó Claude tự sửa.
-- Công cụ Agent: dùng cho Sonnet như trên; loại agent khác chỉ khi chủ dự án yêu cầu.
+- Công cụ Agent: không dùng để viết code; loại agent khác chỉ khi chủ dự án yêu cầu.
 
 ## Tiết kiệm hạn mức và ngữ cảnh
 

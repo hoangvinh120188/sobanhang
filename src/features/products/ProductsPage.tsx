@@ -33,7 +33,7 @@ export function ProductsPage() {
     <Page
       title="Hàng hóa"
       actions={
-        <button className="btn-primary mr-1 px-3" onClick={add}>
+        <button className="btn-primary mr-2 shrink-0 px-3 whitespace-nowrap" onClick={add}>
           <Icon name="plus" size={20} /> Thêm
         </button>
       }
@@ -76,15 +76,19 @@ function ProductList({ q, onEdit }: { q: string; onEdit: (p: Product) => void })
   return (
     <div className="card divide-y divide-stone-100">
       {list.map((p) => (
-        <button key={p.id} className="flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left" onClick={() => onEdit(p)}>
+        <button
+          key={p.id}
+          className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-stone-50"
+          onClick={() => onEdit(p)}
+        >
           {p.image && <img src={p.image} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />}
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">{p.name}</span>
+            <span className="block truncate font-medium text-stone-900">{p.name}</span>
             <span className="block truncate text-sm text-stone-500">
               {[catName(p.categoryId), p.trackStock ? `Tồn ${fmt(p.stock)} ${p.unit}` : null].filter(Boolean).join(' · ')}
             </span>
           </span>
-          <span className="font-semibold tabular-nums">{vnd(p.price)}</span>
+          <span className="font-medium text-stone-900 tabular-nums">{vnd(p.price)}</span>
         </button>
       ))}
     </div>
@@ -99,10 +103,14 @@ function CategoryList({ onEdit }: { onEdit: (c: Category) => void }) {
   return (
     <div className="card divide-y divide-stone-100">
       {categories.map((c) => (
-        <button key={c.id} className="flex min-h-14 w-full items-center gap-3 px-4 text-left" onClick={() => onEdit(c)}>
-          <span className="flex-1 font-semibold">{c.name}</span>
+        <button
+          key={c.id}
+          className="flex min-h-14 w-full items-center gap-3 px-4 text-left transition-colors duration-150 hover:bg-stone-50"
+          onClick={() => onEdit(c)}
+        >
+          <span className="flex-1 font-medium text-stone-900">{c.name}</span>
           <span className="text-sm text-stone-500">{products.filter((p) => p.categoryId === c.id).length} món</span>
-          <Icon name="right" size={18} className="text-stone-400" />
+          <Icon name="right" size={18} className="text-stone-500" />
         </button>
       ))}
     </div>
@@ -154,7 +162,7 @@ function CategoryForm({ category, onClose }: { category?: Category; onClose: () 
       footer={
         <div className="flex gap-2">
           {category && (
-            <button className="btn-soft text-red-600" onClick={remove} aria-label="Xóa">
+            <button className="btn-secondary text-red-600" onClick={remove} aria-label="Xóa">
               <Icon name="trash" size={20} />
             </button>
           )}
@@ -186,14 +194,18 @@ function GroupList({ onEdit }: { onEdit: (g: ModifierGroup) => void }) {
   return (
     <div className="card divide-y divide-stone-100">
       {groups.map((g) => (
-        <button key={g.id} className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left" onClick={() => onEdit(g)}>
+        <button
+          key={g.id}
+          className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-stone-50"
+          onClick={() => onEdit(g)}
+        >
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">
+            <span className="block font-medium text-stone-900">
               {g.name} <span className="text-sm font-normal text-stone-500">({g.multi ? 'chọn nhiều' : 'chọn một'})</span>
             </span>
             <span className="block truncate text-sm text-stone-500">{g.options.map((o) => o.name).join(', ')}</span>
           </span>
-          <Icon name="right" size={18} className="text-stone-400" />
+          <Icon name="right" size={18} className="text-stone-500" />
         </button>
       ))}
     </div>
@@ -227,7 +239,7 @@ function GroupForm({ group, onClose }: { group?: ModifierGroup; onClose: () => v
       footer={
         <div className="flex gap-2">
           {group && (
-            <button className="btn-soft text-red-600" onClick={remove} aria-label="Xóa">
+            <button className="btn-secondary text-red-600" onClick={remove} aria-label="Xóa">
               <Icon name="trash" size={20} />
             </button>
           )}
@@ -263,7 +275,7 @@ function GroupForm({ group, onClose }: { group?: ModifierGroup; onClose: () => v
                 </button>
               </div>
             ))}
-            <button className="btn-soft" onClick={() => setOptions([...options, { id: uid(), name: '', price: 0 }])}>
+            <button className="btn-secondary" onClick={() => setOptions([...options, { id: uid(), name: '', price: 0 }])}>
               + Thêm lựa chọn
             </button>
           </div>

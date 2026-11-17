@@ -68,16 +68,16 @@ export function CashPage() {
         </button>
       </div>
 
-      <h2 className="mt-6 mb-2 px-1 font-semibold">Gần đây</h2>
+      <h2 className="mt-6 mb-3 px-1 font-medium text-stone-900">Gần đây</h2>
       {entries?.length === 0 && <Empty>Chưa có khoản thu chi nào.</Empty>}
       <div className="card divide-y divide-stone-100">
         {entries?.map((e) => (
-          <div key={e.id} className="flex items-center gap-2 py-2 pr-1 pl-4">
+          <div key={e.id} className="flex min-h-14 items-center gap-2 py-2 pr-2 pl-4">
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{e.note || (e.type === 'out' ? 'Chi' : 'Thu')}</span>
+              <span className="block truncate font-medium text-stone-900">{e.note || (e.type === 'out' ? 'Chi' : 'Thu')}</span>
               <span className="block text-sm text-stone-500">{fmtDateTime(e.at)}</span>
             </span>
-            <span className={`font-semibold tabular-nums ${e.type === 'out' ? 'text-red-600' : 'text-brand-700'}`}>
+            <span className={`font-medium tabular-nums ${e.type === 'out' ? 'text-red-600' : 'text-stone-900'}`}>
               {e.type === 'out' ? '-' : '+'}
               {vnd(e.amount)}
             </span>

@@ -60,15 +60,17 @@ export function Toggle({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex min-h-11 w-full items-center gap-3 py-2 text-left"
+      className="flex min-h-11 w-full items-center gap-3 rounded-xl py-2 text-left"
     >
       <span className="min-w-0 flex-1">
-        <span className="block font-medium">{label}</span>
+        <span className="block font-medium text-stone-900">{label}</span>
         {hint && <span className="block text-sm text-stone-500">{hint}</span>}
       </span>
-      <span className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${checked ? 'bg-brand-600' : 'bg-stone-300'}`}>
+      <span
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150 ${checked ? 'bg-brand-600' : 'bg-stone-300'}`}
+      >
         <span
-          className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}`}
+          className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white transition-transform duration-150 ${checked ? 'translate-x-5' : 'translate-x-0'}`}
         />
       </span>
     </button>
@@ -77,23 +79,28 @@ export function Toggle({
 
 export function Stepper({ value, onChange, min = 0 }: { value: number; onChange: (n: number) => void; min?: number }) {
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className="flex shrink-0 items-center">
       <button
         type="button"
-        className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-200 active:scale-95"
+        disabled={value <= min}
+        className="group inline-flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-150 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100"
         onClick={() => onChange(Math.max(min, value - 1))}
         aria-label="Giảm"
       >
-        <Icon name="minus" size={18} />
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100 text-stone-800 transition-colors duration-150 group-hover:bg-stone-200 group-disabled:group-hover:bg-stone-100">
+          <Icon name="minus" size={18} />
+        </span>
       </button>
-      <span className="w-8 text-center text-lg font-semibold tabular-nums">{value}</span>
+      <span className="w-8 text-center text-base font-medium text-stone-900 tabular-nums">{value}</span>
       <button
         type="button"
-        className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 text-white active:scale-95"
+        className="group inline-flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-150 active:scale-[0.98]"
         onClick={() => onChange(value + 1)}
         aria-label="Tăng"
       >
-        <Icon name="plus" size={18} />
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100 text-stone-800 transition-colors duration-150 group-hover:bg-stone-200">
+          <Icon name="plus" size={18} />
+        </span>
       </button>
     </div>
   );
@@ -112,7 +119,11 @@ export function SearchBox({
 }) {
   return (
     <div className="relative min-w-0 flex-1">
-      <Icon name="search" size={18} className="absolute top-1/2 left-3 -translate-y-1/2 text-stone-400" />
+      <Icon
+        name="search"
+        size={18}
+        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-stone-500"
+      />
       <input
         className="input pl-9"
         type="search"

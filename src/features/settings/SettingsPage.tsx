@@ -8,6 +8,7 @@ import { Page } from '../../ui/Layout';
 
 const MODULE_INFO: [keyof Modules, string, string][] = [
   ['modifiers', 'Size, topping', 'Chọn size, thêm topping khi bấm món'],
+  ['callNumber', 'Gọi số', 'Khách trả tiền trước, nhận số trên bill, làm xong gọi số'],
   ['tables', 'Bàn', 'Ghi đơn theo bàn, khách gọi thêm rồi tính tiền sau'],
   ['stock', 'Tồn kho', 'Nhập hàng, trừ kho khi bán, báo sắp hết'],
   ['barcode', 'Mã vạch', 'Quét mã vạch để thêm hàng vào đơn'],
@@ -31,7 +32,7 @@ export function SettingsPage() {
     <Page title="Cài đặt" back="/more">
       <div className="flex flex-col gap-3">
         <section className="card flex flex-col gap-3 p-4">
-          <h2 className="font-semibold">Thông tin tiệm (in trên hóa đơn)</h2>
+          <h2 className="font-medium text-stone-900">Thông tin tiệm (in trên hóa đơn)</h2>
           <Field label="Tên tiệm">
             <input className="input" defaultValue={s.shopName} onBlur={(e) => saveSettings({ shopName: e.target.value.trim() || s.shopName })} />
           </Field>
@@ -48,7 +49,7 @@ export function SettingsPage() {
             <span className="label">Logo</span>
             <div className="flex items-center gap-3">
               {s.logo && <img src={s.logo} alt="Logo" className="h-16 w-16 rounded-xl object-contain ring-1 ring-stone-200" />}
-              <label className="btn-outline cursor-pointer">
+              <label className="btn-secondary cursor-pointer">
                 {s.logo ? 'Đổi logo' : 'Chọn logo'}
                 <input
                   type="file"
@@ -61,7 +62,7 @@ export function SettingsPage() {
                 />
               </label>
               {s.logo && (
-                <button className="btn-soft" onClick={() => saveSettings({ logo: undefined })}>
+                <button className="btn-secondary" onClick={() => saveSettings({ logo: undefined })}>
                   Bỏ
                 </button>
               )}
@@ -70,7 +71,7 @@ export function SettingsPage() {
         </section>
 
         <section className="card flex flex-col gap-3 p-4">
-          <h2 className="font-semibold">Tài khoản nhận chuyển khoản</h2>
+          <h2 className="font-medium text-stone-900">Tài khoản nhận chuyển khoản</h2>
           <p className="text-sm text-stone-500">
             Để hiện mã QR đúng số tiền khi khách chuyển khoản. Thông tin chỉ lưu trên máy này.
           </p>
@@ -115,7 +116,7 @@ export function SettingsPage() {
               onBlur={(e) => saveSettings({ bank: { ...s.bank, accountName: e.target.value.trim().toUpperCase() } })}
             />
           </Field>
-          <p className={`text-sm font-medium ${bankReady(s.bank) ? 'text-brand-700' : 'text-stone-500'}`}>
+          <p className={`text-sm font-medium ${bankReady(s.bank) ? 'text-stone-700' : 'text-stone-500'}`}>
             {bankReady(s.bank)
               ? '✓ Đã đủ thông tin. Hãy bán thử một đơn chuyển khoản và quét mã bằng app ngân hàng để kiểm tra.'
               : 'Chưa đủ thông tin để tạo mã QR.'}
@@ -123,7 +124,7 @@ export function SettingsPage() {
         </section>
 
         <section className="card flex flex-col gap-3 p-4">
-          <h2 className="font-semibold">In hóa đơn</h2>
+          <h2 className="font-medium text-stone-900">In hóa đơn</h2>
           <div>
             <span className="label">Khổ giấy máy in</span>
             <div className="flex gap-2">
@@ -163,7 +164,7 @@ export function SettingsPage() {
             onChange={(v) => saveSettings({ kitchenTicket: v })}
           />
           <button
-            className="btn-soft"
+            className="btn-secondary"
             onClick={() => {
               forgetPrinter();
               toast('Lần in tới sẽ hỏi chọn lại máy in');
@@ -174,27 +175,27 @@ export function SettingsPage() {
         </section>
 
         <section className="card p-4">
-          <h2 className="font-semibold">Loại hình tiệm</h2>
+          <h2 className="font-medium text-stone-900">Loại hình tiệm</h2>
           <div className="mt-2 flex flex-col gap-2">
             {(Object.keys(BUSINESS_LABELS) as BusinessType[]).map((t) => (
               <button
                 key={t}
                 aria-pressed={s.businessType === t}
-                className={`min-h-12 rounded-xl border-2 px-4 text-left font-semibold ${s.businessType === t ? 'border-brand-600 bg-brand-50' : 'border-stone-200'}`}
+                className={`min-h-12 rounded-xl border-2 px-4 text-left font-medium transition-colors duration-150 ${s.businessType === t ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-white'}`}
                 onClick={() => changeType(t)}
               >
                 {BUSINESS_LABELS[t]}
               </button>
             ))}
           </div>
-          <h2 className="mt-5 font-semibold">Tính năng</h2>
+          <h2 className="mt-6 font-medium text-stone-900">Tính năng</h2>
           <div className="divide-y divide-stone-100">
             {MODULE_INFO.map(([key, label, hint]) => (
               <Toggle
                 key={key}
                 label={label}
                 hint={hint}
-                checked={s.modules[key]}
+                checked={!!s.modules[key]}
                 onChange={(v) => saveSettings({ modules: { ...s.modules, [key]: v } })}
               />
             ))}

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../../ui/Icon';
 import { isInstalled, isIOS, promptInstall, useInstall } from './install';
 import { isNonSafariIOSBrowser, shouldShowInAppReminder, shouldShowInstallBar } from './installRules';
@@ -98,41 +98,46 @@ function IosInstallSheet({ onClose }: { onClose: () => void }) {
       aria-labelledby="ios-install-sheet-title"
     >
       <div
-        className="pb-safe w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl"
+        className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" aria-hidden />
-        <h2 id="ios-install-sheet-title" className="text-lg font-semibold text-stone-900">
-          Cài Sổ Bán Hàng lên iPhone
-        </h2>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" aria-hidden />
+          <h2 id="ios-install-sheet-title" className="text-lg font-semibold text-stone-900">
+            Cài Sổ Bán Hàng lên iPhone
+          </h2>
 
-        {nonSafari && (
-          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-base font-medium text-amber-900">
-            Hãy mở link này bằng Safari trước.
-          </p>
-        )}
+          {nonSafari && (
+            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-base font-medium text-amber-900">
+              Hãy mở link này bằng Safari trước.
+            </p>
+          )}
 
-        <ol className="mt-4 flex flex-col gap-3 text-base leading-relaxed text-stone-800">
-          <li>
-            1. Bấm nút <strong>Chia sẻ</strong> ở thanh dưới của Safari (ô vuông có mũi tên lên{' '}
-            <Icon name="share" size={18} className="inline-block align-text-bottom text-brand-700" />)
-          </li>
-          <li>
-            2. Kéo xuống, chọn <strong>Thêm vào MH chính</strong>, rồi bấm <strong>Thêm</strong>
-          </li>
-        </ol>
+          <ol className="mt-4 flex flex-col gap-3 text-base leading-relaxed text-stone-800">
+            <li>
+              1. Bấm nút <span className="font-medium text-stone-900">Chia sẻ</span> ở thanh dưới của Safari (ô vuông có mũi tên lên{' '}
+              <Icon name="share" size={18} className="inline-block align-text-bottom text-brand-700" />)
+            </li>
+            <li>
+              2. Kéo xuống, chọn <span className="font-medium text-stone-900">Thêm vào MH chính</span>, rồi bấm{' '}
+              <span className="font-medium text-stone-900">Thêm</span>
+            </li>
+          </ol>
 
-        <Link
-          to="/huong-dan-cai"
-          onClick={onClose}
-          className="mt-3 inline-flex min-h-11 items-center text-base font-medium text-brand-700 underline underline-offset-4"
-        >
-          Xem hướng dẫn có hình
-        </Link>
+          <Link
+            to="/huong-dan-cai"
+            onClick={onClose}
+            className="mt-3 inline-flex min-h-11 items-center text-base font-medium text-brand-700 underline underline-offset-4"
+          >
+            Xem hướng dẫn có hình
+          </Link>
+        </div>
 
-        <button type="button" onClick={onClose} className="btn-primary mt-3 min-h-12 w-full">
-          Đã hiểu
-        </button>
+        <div className="bottom-bar">
+          <button type="button" onClick={onClose} className="btn-primary w-full">
+            Đã hiểu
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -175,28 +180,21 @@ export function InstallBar() {
   return (
     <>
       <div className="w-full shrink-0" style={{ height: barHeight }} aria-hidden />
-      <div
-        ref={barRef}
-        className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
-      >
-        <div className="mx-auto flex max-w-[1120px] flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div ref={barRef} className="bottom-bar fixed inset-x-0 bottom-0 z-30">
+        <div className="mx-auto flex max-w-[1120px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div className="flex min-w-0 items-center gap-3">
             <img src="favicon.svg" alt="" className="h-10 w-10 shrink-0 rounded-xl" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold leading-snug text-stone-900">Cài Sổ Bán Hàng vào điện thoại</p>
+              <p className="text-sm leading-snug font-medium text-stone-900">Cài Sổ Bán Hàng vào điện thoại</p>
               <p className="text-xs leading-snug text-stone-500">Mở nhanh như app, bán không cần mạng</p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={dismiss}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-3 text-sm font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-700"
-            >
+            <button type="button" onClick={dismiss} className="btn-ghost shrink-0 px-3 text-sm">
               Để sau
             </button>
-            <button type="button" onClick={handleInstall} className="btn-primary min-h-12 flex-1 sm:flex-none sm:px-6">
+            <button type="button" onClick={handleInstall} className="btn-primary flex-1 sm:flex-none sm:px-6">
               Cài app
             </button>
           </div>
@@ -210,11 +208,12 @@ export function InstallBar() {
 
 /** Dải nhắc cài ứng dụng ở đầu app sau khi đã đăng nhập nhưng chưa cài. */
 export function InstallReminder() {
+  const { pathname } = useLocation();
   const installed = useIsInstalled();
   const [done, setDone] = useState<boolean>(() => readReminderDone());
   const { handleInstall, iosSheetOpen, closeIosSheet } = useInstallAction();
 
-  if (!shouldShowInAppReminder({ installed, done })) return null;
+  if (pathname !== '/' || !shouldShowInAppReminder({ installed, done })) return null;
 
   const close = () => {
     writeReminderDone();
@@ -223,22 +222,17 @@ export function InstallReminder() {
 
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-brand-200 bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-800">
-        <Icon name="phone" size={18} className="shrink-0" />
-        <span className="min-w-0 flex-1">Cài app vào màn hình chính để mở nhanh hơn</span>
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-brand-200 bg-brand-50 pr-1 pl-4 text-sm font-medium text-stone-900">
+        <Icon name="phone" size={18} className="shrink-0 text-brand-700" />
+        <span className="min-w-0 flex-1 truncate">Cài app lên màn hình chính</span>
         <button
           type="button"
           onClick={handleInstall}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-3.5 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.98]"
+          className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl px-3 text-sm font-medium text-brand-700 underline underline-offset-4 transition-colors duration-150 hover:bg-brand-100 active:scale-[0.98]"
         >
           Cài
         </button>
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Đóng"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand-800 transition hover:bg-brand-100 active:scale-95"
-        >
+        <button type="button" onClick={close} aria-label="Đóng" className="btn-icon text-stone-600 hover:bg-brand-100">
           <Icon name="x" size={18} />
         </button>
       </div>

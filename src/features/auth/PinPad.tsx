@@ -58,7 +58,7 @@ export function PinPad({ value, onChange, onComplete, disabled = false, error = 
   }, []);
 
   return (
-    <div className="flex w-full max-w-[280px] flex-col items-center">
+    <div className="flex w-full flex-col items-center">
       <style>{`
         @keyframes sbh-pin-shake {
           0%, 100% { transform: translateX(0); }
@@ -78,7 +78,7 @@ export function PinPad({ value, onChange, onComplete, disabled = false, error = 
           return (
             <span
               key={idx}
-              className={`h-4 w-4 rounded-full border-2 transition-colors ${
+              className={`h-3 w-3 rounded-full border-2 transition-colors duration-150 ${
                 error
                   ? filled
                     ? 'border-red-600 bg-red-600'
@@ -92,7 +92,7 @@ export function PinPad({ value, onChange, onComplete, disabled = false, error = 
         })}
       </div>
 
-      <div className="mt-4 grid w-full grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-[repeat(3,4rem)] gap-4">
         {KEYS.map((k, i) => {
           if (k === '') {
             return <div key={`empty-${i}`} aria-hidden />;
@@ -105,7 +105,7 @@ export function PinPad({ value, onChange, onComplete, disabled = false, error = 
                 aria-label="Xóa"
                 disabled={disabled || value.length === 0}
                 onClick={pressBack}
-                className="flex h-16 w-full items-center justify-center rounded-2xl bg-stone-200 text-2xl font-medium text-stone-800 transition select-none active:scale-95 active:bg-stone-300 disabled:opacity-40"
+                className="flex h-16 w-16 items-center justify-center rounded-2xl border border-stone-200 bg-stone-100 text-2xl font-medium text-stone-800 transition-[transform,background-color] duration-150 select-none hover:bg-stone-200 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100"
               >
                 ⌫
               </button>
@@ -117,7 +117,7 @@ export function PinPad({ value, onChange, onComplete, disabled = false, error = 
               type="button"
               disabled={disabled}
               onClick={() => pressDigit(k)}
-              className="flex h-16 w-full items-center justify-center rounded-2xl border border-stone-200 bg-white text-2xl font-semibold text-stone-900 shadow-xs transition select-none active:scale-95 active:bg-stone-100 disabled:opacity-40"
+              className="flex h-16 w-16 items-center justify-center rounded-2xl border border-stone-200 bg-white text-2xl font-medium text-stone-900 tabular-nums transition-[transform,background-color] duration-150 select-none hover:bg-stone-50 active:scale-[0.98] active:bg-stone-100 disabled:opacity-40 disabled:active:scale-100"
             >
               {k}
             </button>
