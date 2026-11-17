@@ -31,6 +31,10 @@ export interface Settings {
   bank: BankInfo;
   paperWidth: 58 | 80;
   lastBackupAt?: number;
+  /** Tự in hóa đơn khi thu tiền. Không có = 'off' */
+  autoPrint?: 'off' | 'bluetooth' | 'system';
+  /** Bật nút "Báo bếp". Không có = false */
+  kitchenTicket?: boolean;
 }
 
 /** Trường chung của mọi bản ghi; deletedAt = xóa mềm. */
@@ -79,6 +83,8 @@ export interface ModifierGroup extends Base {
 export interface DiningTable extends Base {
   name: string;
   sortOrder: number;
+  /** Khu vực ("Trong nhà", "Sân"...). Trống = không có */
+  area?: string;
 }
 
 export interface OrderItem {
@@ -91,6 +97,8 @@ export interface OrderItem {
   qty: number;
   modifiers: { name: string; price: number }[];
   note?: string;
+  /** Số lượng đã báo bếp. Không có = 0 */
+  sentQty?: number;
 }
 
 export type OrderStatus = 'open' | 'paid' | 'cancelled';
@@ -113,6 +121,8 @@ export interface Order extends Base {
   cashReceived?: number;
   paidAt?: number;
   cancelledAt?: number;
+  /** Id đơn nhận khi đơn này bị gộp đi */
+  mergedInto?: string;
 }
 
 export interface Customer extends Base {
@@ -182,6 +192,8 @@ export class ShopDB extends Dexie {
 
   constructor(name = 'quanly-shop') {
     super(name);
+    // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket) không nằm trong
+    // index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
     this.version(1).stores({
       settings: 'id',
       categories: 'id, sortOrder',

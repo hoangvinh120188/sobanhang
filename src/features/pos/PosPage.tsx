@@ -225,7 +225,14 @@ export function PosPage() {
         />
       )}
       {scanning && <BarcodeScanner onDetect={addByBarcode} onClose={() => setScanning(false)} />}
-      {receipt && <ReceiptModal order={receipt} title="Đã thanh toán" onClose={() => setReceipt(null)} />}
+      {receipt && (
+        <ReceiptModal
+          order={receipt}
+          title="Đã thanh toán"
+          autoPrint={settings.autoPrint ?? 'off'}
+          onClose={() => setReceipt(null)}
+        />
+      )}
       {showGuide && <FirstGuide onDone={() => setShowGuide(false)} />}
     </div>
   );

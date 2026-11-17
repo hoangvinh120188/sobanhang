@@ -27,12 +27,9 @@ export function orderQrPayload(order: Pick<Order, 'total' | 'code'>, settings: S
   });
 }
 
-/**
- * Vẽ hóa đơn ra canvas. Vẽ thành ảnh để máy in nhiệt nào cũng in đúng dấu tiếng Việt.
- * Khổ 58mm = 384 điểm, 80mm = 576 điểm.
- */
-export async function renderReceipt(order: Order, settings: Settings): Promise<HTMLCanvasElement> {
-  const W = settings.paperWidth === 80 ? 576 : 384;
+/** Tạo bộ vẽ bill trên canvas khổ 58mm (384px) hoặc 80mm (576px), dùng chung cho hóa đơn và phiếu bếp. */
+export function createTicketCanvas(paperWidth: 58 | 80) {
+  const W = paperWidth === 80 ? 576 : 384;
   const PAD = 8;
   const scale = W / 384;
   const size = (n: number) => Math.round(n * (scale > 1 ? 1.2 : 1));
@@ -97,13 +94,41 @@ export async function renderReceipt(order: Order, settings: Settings): Promise<H
     y += 10;
   };
 
+  const space = (px: number) => {
+    y += px;
+  };
+
+  const drawImage = (img: CanvasImageSource, x: number, w: number, h: number) => {
+    ctx.drawImage(img, x, y, w, h);
+    y += h;
+  };
+
+  const crop = () => {
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = y;
+    out.getContext('2d')!.drawImage(canvas, 0, 0);
+    return out;
+  };
+
+  return { W, PAD, scale, center, row, rule, space, drawImage, crop };
+}
+
+/**
+ * Vẽ hóa đơn ra canvas. Vẽ thành ảnh để máy in nhiệt nào cũng in đúng dấu tiếng Việt.
+ * Khổ 58mm = 384 điểm, 80mm = 576 điểm.
+ */
+export async function renderReceipt(order: Order, settings: Settings): Promise<HTMLCanvasElement> {
+  const t = createTicketCanvas(settings.paperWidth);
+  const { W, PAD, scale, center, row, rule } = t;
+
   if (settings.logo) {
     try {
       const logo = await loadImage(settings.logo);
       const h = Math.round(96 * scale);
       const w = Math.round((logo.width / logo.height) * h);
-      ctx.drawImage(logo, (W - w) / 2, y, w, h);
-      y += h + 8;
+      t.drawImage(logo, (W - w) / 2, w, h);
+      t.space(8);
     } catch {
       // Không có logo thì bỏ qua
     }
@@ -111,9 +136,9 @@ export async function renderReceipt(order: Order, settings: Settings): Promise<H
   center(settings.shopName, 30, true);
   center(settings.address, 20);
   center(settings.phone ? `ĐT: ${settings.phone}` : '', 20);
-  y += 6;
+  t.space(6);
   center(order.status === 'open' ? 'PHIẾU TẠM TÍNH' : 'HOÁ ĐƠN BÁN HÀNG', 24, true);
-  y += 4;
+  t.space(4);
   row(`Số: ${order.code}`, fmtDateTime(order.paidAt ?? order.createdAt), 20);
   if (order.tableName) row(order.tableName, '', 20);
   if (order.customerName) row(`Khách: ${order.customerName}`, '', 20);
@@ -124,7 +149,7 @@ export async function renderReceipt(order: Order, settings: Settings): Promise<H
     const extras = it.modifiers.map((m) => m.name).join(', ');
     row(`${it.qty} x ${fmt(unitPrice(it))}${extras ? ` (${extras})` : ''}`, '', 19);
     if (it.note) row(`Ghi chú: ${it.note}`, '', 19);
-    y += 4;
+    t.space(4);
   }
   rule();
 
@@ -150,19 +175,15 @@ export async function renderReceipt(order: Order, settings: Settings): Promise<H
     const qrSize = Math.round(W * 0.62);
     const qr = document.createElement('canvas');
     await QRCode.toCanvas(qr, payload, { width: qrSize, margin: 1, errorCorrectionLevel: 'M' });
-    ctx.drawImage(qr, (W - qrSize) / 2, y, qrSize, qrSize);
-    y += qrSize + 4;
+    t.drawImage(qr, (W - qrSize) / 2, qrSize, qrSize);
+    t.space(4);
     center(settings.bank.accountName, 20);
     center(`STK: ${settings.bank.accountNo}`, 20);
   }
 
-  y += 10;
+  t.space(10);
   center(settings.receiptFooter, 20);
-  y += PAD + 8;
+  t.space(PAD + 8);
 
-  const out = document.createElement('canvas');
-  out.width = W;
-  out.height = y;
-  out.getContext('2d')!.drawImage(canvas, 0, 0);
-  return out;
+  return t.crop();
 }

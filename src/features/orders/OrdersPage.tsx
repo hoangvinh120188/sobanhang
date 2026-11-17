@@ -18,6 +18,9 @@ const STATUS: Record<OrderStatus, { label: string; cls: string }> = {
   cancelled: { label: 'Đã huỷ', cls: 'bg-stone-200 text-stone-600' },
 };
 
+const statusLabel = (o: Order) =>
+  o.status === 'cancelled' && o.mergedInto ? 'Đã gộp vào đơn khác' : STATUS[o.status].label;
+
 export function OrdersPage() {
   const [day, setDay] = useState(() => dayKey(Date.now()));
   const [filter, setFilter] = useState<OrderStatus | 'all'>('all');
@@ -67,7 +70,7 @@ export function OrdersPage() {
               <span className="flex items-center gap-2">
                 <span className="font-semibold">{o.code}</span>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS[o.status].cls}`}>
-                  {STATUS[o.status].label}
+                  {statusLabel(o)}
                 </span>
               </span>
               <span className="block truncate text-sm text-stone-500">
@@ -144,7 +147,7 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
       >
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600">
           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS[order.status].cls}`}>
-            {STATUS[order.status].label}
+            {statusLabel(order)}
           </span>
           <span>{fmtDateTime(order.paidAt ?? order.createdAt)}</span>
           {order.tableName && <span>{order.tableName}</span>}

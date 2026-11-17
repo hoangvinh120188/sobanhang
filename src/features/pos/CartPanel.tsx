@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { useDiningTables, useSettings } from '../../db/hooks';
+import type { Order, OrderItem } from '../../db/schema';
 import { vnd } from '../../domain/money';
 import { calcTotals, lineTotal, saveOpenOrder } from '../../domain/order';
+import { sendToKitchen, type KitchenLine } from '../../domain/table';
+import { renderKitchenTicket } from '../../printing/kitchen';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Empty, MoneyInput, Stepper } from '../../ui/inputs';
 import { CustomerPicker } from '../customers/CustomerPicker';
 import { cartDraft, useCart } from './cartStore';
+import { PrintModal } from './PrintModal';
+import { TableActions } from './TableActions';
 
 /** Nội dung đơn đang bán: món, bàn, khách, giảm giá, nút lưu và thanh toán. */
 export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () => void }) {
@@ -14,6 +19,8 @@ export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () 
   const cart = useCart();
   const tables = useDiningTables() ?? [];
   const [picking, setPicking] = useState(false);
+  const [showTableActions, setShowTableActions] = useState(false);
+  const [kitchenPrint, setKitchenPrint] = useState<{ order: Order; lines: KitchenLine[] } | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const totals = calcTotals(cart.items, cart.discount);
   const empty = cart.items.length === 0;
@@ -27,6 +34,32 @@ export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () 
     } catch (e) {
       toastError(e);
     }
+  };
+
+  const sendKitchen = async () => {
+    try {
+      const { order, lines } = await sendToKitchen(cartDraft(cart));
+      cart.load(order);
+      if (lines.length === 0) {
+        toast('Không có món mới cần báo bếp');
+        return;
+      }
+      setKitchenPrint({ order, lines });
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const changeQty = async (it: OrderItem, nextQty: number) => {
+    const sent = it.sentQty ?? 0;
+    if (settings.kitchenTicket && nextQty < it.qty && nextQty < sent) {
+      const ok = await confirmDialog({
+        title: 'Món này đã báo bếp. Vẫn bớt?',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    cart.setQty(it.id, nextQty);
   };
 
   const discard = async () => {
@@ -53,10 +86,10 @@ export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () 
       </div>
 
       {(settings.modules.tables || settings.modules.debt) && (
-        <div className="flex gap-2 px-4 pt-2">
+        <div className="flex flex-wrap gap-2 px-4 pt-2">
           {settings.modules.tables && (
             <select
-              className="input min-w-0 flex-1"
+              className="input min-w-28 flex-1"
               aria-label="Bàn"
               value={cart.tableId ?? ''}
               onChange={(e) => {
@@ -73,9 +106,19 @@ export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () 
             </select>
           )}
           {settings.modules.debt && (
-            <button className="btn-outline min-w-0 flex-1 justify-start px-3" onClick={() => setPicking(true)}>
+            <button className="btn-outline min-w-28 flex-1 justify-start px-3" onClick={() => setPicking(true)}>
               <Icon name="users" size={18} className="shrink-0" />
               <span className="truncate">{cart.customerName ?? 'Khách lẻ'}</span>
+            </button>
+          )}
+          {settings.modules.tables && !empty && (
+            <button
+              type="button"
+              className={`btn-soft px-3 whitespace-nowrap ${settings.modules.debt ? 'w-full' : 'shrink-0'}`}
+              onClick={() => setShowTableActions(true)}
+            >
+              <Icon name="table" size={18} />
+              <span>Chuyển · Gộp · Tách</span>
             </button>
           )}
         </div>
@@ -94,7 +137,7 @@ export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () 
                 {it.note && noteFor !== it.id && <span className="block text-sm text-amber-700">“{it.note}”</span>}
                 <span className="block text-sm font-medium text-stone-700 tabular-nums">{vnd(lineTotal(it))}</span>
               </button>
-              <Stepper value={it.qty} onChange={(n) => cart.setQty(it.id, n)} />
+              <Stepper value={it.qty} onChange={(n) => void changeQty(it, n)} />
             </div>
             {noteFor === it.id && (
               <input
@@ -122,10 +165,22 @@ export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () 
           <span className="text-2xl font-semibold tabular-nums">{vnd(totals.total)}</span>
         </div>
         <div className="flex gap-2">
-          <button className="btn-soft px-3" disabled={empty} onClick={save}>
+          <button
+            className="btn-soft shrink-0 px-2.5 text-sm whitespace-nowrap sm:px-3 sm:text-base"
+            disabled={empty}
+            onClick={save}
+          >
             Lưu đơn
           </button>
-          <button className="btn-primary min-h-14 flex-1 text-lg" disabled={empty} onClick={onPay}>
+          {settings.kitchenTicket && !empty && (
+            <button
+              className="btn-outline shrink-0 px-2.5 text-sm whitespace-nowrap sm:px-3 sm:text-base"
+              onClick={sendKitchen}
+            >
+              Báo bếp
+            </button>
+          )}
+          <button className="btn-primary min-h-14 min-w-0 flex-1 px-3 text-base sm:text-lg" disabled={empty} onClick={onPay}>
             Thanh toán
           </button>
         </div>
@@ -137,6 +192,20 @@ export function CartPanel({ onPay, onSaved }: { onPay: () => void; onSaved?: () 
           onPick={(c) => {
             cart.setCustomer({ id: c.id, name: c.name });
             setPicking(false);
+          }}
+        />
+      )}
+      {showTableActions && <TableActions onClose={() => setShowTableActions(false)} onPay={onPay} />}
+      {kitchenPrint && (
+        <PrintModal
+          title={`Phiếu bếp · ${kitchenPrint.order.tableName ?? 'Mang đi'}`}
+          render={() => renderKitchenTicket(kitchenPrint.order, kitchenPrint.lines, settings)}
+          filename={`phieu-bep-${kitchenPrint.order.code}.png`}
+          autoPrint={settings.autoPrint ?? 'off'}
+          onClose={() => {
+            setKitchenPrint(null);
+            cart.clear();
+            onSaved?.();
           }}
         />
       )}

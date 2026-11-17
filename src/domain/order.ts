@@ -30,14 +30,14 @@ export interface OrderDraft {
 }
 
 /** Mã đơn dạng ddMM-001, đánh số lại mỗi ngày. Gọi trong transaction có orders. */
-async function nextCode(at: number): Promise<{ code: string; dayKey: string }> {
+export async function nextCode(at: number): Promise<{ code: string; dayKey: string }> {
   const key = dayKey(at);
   const seq = (await db.orders.where('dayKey').equals(key).count()) + 1;
   const [, mm, dd] = key.split('-');
   return { code: `${dd}${mm}-${String(seq).padStart(3, '0')}`, dayKey: key };
 }
 
-async function buildOrder(draft: OrderDraft, at: number): Promise<Order> {
+export async function buildOrder(draft: OrderDraft, at: number): Promise<Order> {
   if (draft.items.length === 0) throw new Error('Đơn chưa có món nào');
   const totals = calcTotals(draft.items, draft.discount);
   const fields = {

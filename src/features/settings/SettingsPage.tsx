@@ -1,7 +1,7 @@
 import { saveSettings, useSettings } from '../../db/hooks';
 import { BUSINESS_LABELS, MODULE_PRESETS, type BusinessType, type Modules } from '../../db/schema';
 import { BANKS, bankReady } from '../../domain/vietqr';
-import { forgetPrinter } from '../../printing/escpos';
+import { bluetoothSupported, forgetPrinter } from '../../printing/escpos';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Field, readImage, Toggle } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
@@ -138,6 +138,30 @@ export function SettingsPage() {
               ))}
             </div>
           </div>
+          <div>
+            <span className="label">Tự in hóa đơn khi thu tiền</span>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: 'off' as const, label: 'Không' },
+                ...(bluetoothSupported() ? [{ value: 'bluetooth' as const, label: 'Máy in Bluetooth' }] : []),
+                { value: 'system' as const, label: 'Máy in thường' },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  className={`chip min-h-11 justify-center ${(s.autoPrint ?? 'off') === opt.value ? 'chip-on' : ''}`}
+                  onClick={() => saveSettings({ autoPrint: opt.value })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Toggle
+            label="Phiếu báo bếp"
+            hint="In món khách gọi cho bếp, pha chế (không có giá)"
+            checked={!!s.kitchenTicket}
+            onChange={(v) => saveSettings({ kitchenTicket: v })}
+          />
           <button
             className="btn-soft"
             onClick={() => {
