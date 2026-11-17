@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { saveSettings, useSettings } from '../../db/hooks';
-import { BUSINESS_LABELS, MODULE_PRESETS, type BusinessType, type Modules } from '../../db/schema';
+import { BUSINESS_LABELS, MODULE_PRESETS, quickNotesOf, type BusinessType, type Modules } from '../../db/schema';
 import { BANKS, bankReady } from '../../domain/vietqr';
 import { bluetoothSupported, forgetPrinter } from '../../printing/escpos';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
+import { Icon } from '../../ui/Icon';
 import { Field, readImage, Toggle } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
 
@@ -18,6 +20,32 @@ const MODULE_INFO: [keyof Modules, string, string][] = [
 export function SettingsPage() {
   const s = useSettings();
   const knownBank = BANKS.some((b) => b.bin === s.bank.bin);
+  const [newQuickNote, setNewQuickNote] = useState('');
+  const showQuickNotes = s.businessType !== 'retail' || s.quickNotes !== undefined;
+  const quickNotes = quickNotesOf(s);
+
+  const addQuickNote = async () => {
+    const v = newQuickNote.trim();
+    if (!v) return;
+    if (v.length > 30) {
+      toast('Ghi chú tối đa 30 ký tự', 'error');
+      return;
+    }
+    if (quickNotes.some((q) => q.toLowerCase() === v.toLowerCase())) {
+      toast('Ghi chú này đã có rồi', 'error');
+      return;
+    }
+    await saveSettings({ quickNotes: [...quickNotes, v] });
+    setNewQuickNote('');
+  };
+
+  const removeQuickNote = async (q: string) => {
+    await saveSettings({ quickNotes: quickNotes.filter((x) => x !== q) });
+  };
+
+  const resetQuickNotes = async () => {
+    await saveSettings({ quickNotes: undefined });
+  };
 
   const changeType = async (type: BusinessType) => {
     if (type === s.businessType) return;
@@ -201,6 +229,63 @@ export function SettingsPage() {
             ))}
           </div>
         </section>
+
+        {showQuickNotes && (
+          <section className="card flex flex-col gap-3 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-medium text-stone-900">Ghi chú nhanh</h2>
+              <button
+                type="button"
+                className="btn-ghost px-3 text-sm"
+                disabled={s.quickNotes === undefined}
+                onClick={() => void resetQuickNotes()}
+              >
+                Về mặc định
+              </button>
+            </div>
+            {quickNotes.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {quickNotes.map((q) => (
+                  <span
+                    key={q}
+                    className="inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-stone-300 bg-white pr-1 pl-4 text-sm font-medium text-stone-700"
+                  >
+                    <span className="truncate">{q}</span>
+                    <button
+                      type="button"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-stone-500 transition-colors duration-150 hover:bg-stone-100 hover:text-stone-900"
+                      aria-label={`Xóa ghi chú ${q}`}
+                      onClick={() => void removeQuickNote(q)}
+                    >
+                      <Icon name="x" size={16} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-stone-500">Chưa có ghi chú nhanh nào.</p>
+            )}
+            <div className="flex gap-2">
+              <input
+                className="input min-w-0 flex-1"
+                maxLength={30}
+                aria-label="Ghi chú nhanh mới"
+                placeholder="Thêm ghi chú nhanh"
+                value={newQuickNote}
+                onChange={(e) => setNewQuickNote(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void addQuickNote()}
+              />
+              <button
+                type="button"
+                className="btn-secondary shrink-0"
+                disabled={!newQuickNote.trim()}
+                onClick={() => void addQuickNote()}
+              >
+                Thêm
+              </button>
+            </div>
+          </section>
+        )}
       </div>
     </Page>
   );

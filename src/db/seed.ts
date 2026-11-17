@@ -38,6 +38,40 @@ const RETAIL: Record<string, SeedProduct[]> = {
   ],
 };
 
+/** Ảnh mẫu trong public/mau (320px). Món chưa có ảnh thì để trống. */
+const SAMPLE_IMAGES: Record<string, string> = {
+  'Cà phê đen': 'ca-phe-den',
+  'Cà phê sữa': 'ca-phe-sua',
+  'Bạc xỉu': 'bac-xiu',
+  'Trà đào': 'tra-dao',
+  'Trà tắc': 'tra-tac',
+  'Nước suối': 'nuoc-suoi',
+  'Bánh mì thịt': 'banh-mi-thit',
+  'Bánh mì trứng': 'banh-mi-trung',
+  'Bánh mì chả': 'banh-mi-cha',
+  'Bóng đèn LED 9W': 'bong-den-led',
+  'Ổ cắm 3 lỗ': 'o-cam',
+};
+
+/** Tải ảnh mẫu về dạng data URL để lưu cùng sản phẩm (dùng được khi mất mạng, có trong file sao lưu). */
+async function loadSampleImage(name: string): Promise<string | undefined> {
+  const slug = SAMPLE_IMAGES[name];
+  if (!slug || typeof FileReader === 'undefined') return undefined;
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}mau/${slug}.jpg`);
+    if (!res.ok) return undefined;
+    const blob = await res.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result as string);
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 /** Thêm dữ liệu mẫu theo loại hình để chủ tiệm dùng thử ngay. */
 export async function seedSampleData(type: BusinessType): Promise<void> {
   const retail = type === 'retail';
@@ -85,6 +119,12 @@ export async function seedSampleData(type: BusinessType): Promise<void> {
         modifierGroupIds: groupIds,
       });
     });
+  });
+
+  // Tải ảnh trước, ngoài transaction (fetch trong transaction Dexie sẽ làm hỏng transaction)
+  const images = await Promise.all(products.map((p) => loadSampleImage(p.name)));
+  products.forEach((p, i) => {
+    if (images[i]) p.image = images[i];
   });
 
   const tables: DiningTable[] =

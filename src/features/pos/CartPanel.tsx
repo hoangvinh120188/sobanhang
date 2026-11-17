@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useDiningTables, useSettings } from '../../db/hooks';
-import type { Order, OrderItem } from '../../db/schema';
+import { quickNotesOf, type Order, type OrderItem } from '../../db/schema';
 import { vnd } from '../../domain/money';
 import { calcTotals, lineTotal, saveOpenOrder } from '../../domain/order';
 import { sendToKitchen, type KitchenLine } from '../../domain/table';
@@ -10,6 +10,7 @@ import { Icon } from '../../ui/Icon';
 import { Empty, MoneyInput, Stepper } from '../../ui/inputs';
 import { CustomerPicker } from '../customers/CustomerPicker';
 import { cartDraft, useCart } from './cartStore';
+import { NoteModal } from './NoteModal';
 import { PrintModal } from './PrintModal';
 import { TableActions } from './TableActions';
 
@@ -22,6 +23,8 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
   const [showTableActions, setShowTableActions] = useState(false);
   const [kitchenPrint, setKitchenPrint] = useState<{ order: Order; lines: KitchenLine[] } | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
+  const quickNotes = quickNotesOf(settings);
+  const noteItem = noteFor ? cart.items.find((i) => i.id === noteFor) : undefined;
   const totals = calcTotals(cart.items, cart.discount);
   const empty = cart.items.length === 0;
 
@@ -134,26 +137,23 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
         {cart.items.map((it) => (
           <div key={it.id} className="min-h-14 border-b border-stone-100 py-2">
             <div className="flex items-center gap-2">
-              <button className="min-w-0 flex-1 text-left" onClick={() => setNoteFor(noteFor === it.id ? null : it.id)}>
+              <div className="min-w-0 flex-1">
                 <span className="block font-medium text-stone-900">{it.name}</span>
                 {it.modifiers.length > 0 && (
                   <span className="block text-sm text-stone-500">{it.modifiers.map((m) => m.name).join(', ')}</span>
                 )}
-                {it.note && noteFor !== it.id && <span className="block text-sm text-amber-700">“{it.note}”</span>}
                 <span className="block text-sm font-medium text-stone-600 tabular-nums">{vnd(lineTotal(it))}</span>
-              </button>
+              </div>
               <Stepper value={it.qty} onChange={(n) => void changeQty(it, n)} />
             </div>
-            {noteFor === it.id && (
-              <input
-                className="input mt-2"
-                autoFocus
-                placeholder="Ghi chú: ít đá, không hành..."
-                value={it.note ?? ''}
-                onChange={(e) => cart.setItemNote(it.id, e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && setNoteFor(null)}
-              />
-            )}
+            <button
+              type="button"
+              className={`btn-ghost -ml-2 h-11 min-h-11 max-w-full justify-start px-2 text-sm ${it.note ? 'text-amber-700 hover:text-amber-800' : 'text-stone-600'}`}
+              onClick={() => setNoteFor(it.id)}
+            >
+              <Icon name="edit" size={16} className="shrink-0" />
+              <span className="min-w-0 truncate">{it.note || 'Ghi chú'}</span>
+            </button>
           </div>
         ))}
         {!empty && (
@@ -203,6 +203,15 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
         />
       )}
       {showTableActions && <TableActions onClose={() => setShowTableActions(false)} onPay={onPay} />}
+      {noteItem && (
+        <NoteModal
+          itemName={noteItem.name}
+          initialNote={noteItem.note ?? ''}
+          quickNotes={quickNotes}
+          onSave={(note) => cart.setItemNote(noteItem.id, note)}
+          onClose={() => setNoteFor(null)}
+        />
+      )}
       {kitchenPrint && (
         <PrintModal
           title={`Phiếu bếp · ${kitchenPrint.order.tableName ?? 'Mang đi'}`}

@@ -36,6 +36,8 @@ export interface Settings {
   autoPrint?: 'off' | 'bluetooth' | 'system';
   /** Bật nút "Báo bếp". Không có = false */
   kitchenTicket?: boolean;
+  /** Danh sách ghi chú nhanh cho từng món. Không có = mặc định theo loại hình */
+  quickNotes?: string[];
 }
 
 /** Trường chung của mọi bản ghi; deletedAt = xóa mềm. */
@@ -256,4 +258,15 @@ export function defaultSettings(): Settings {
     bank: { bin: '', accountNo: '', accountName: '' },
     paperWidth: 58,
   };
+}
+
+const DEFAULT_QUICK_NOTES: Record<BusinessType, readonly string[]> = {
+  cart: ['Ít đá', 'Không đá', 'Ít ngọt', 'Không đường', 'Không hành', 'Không ớt', 'Mang đi'],
+  cafe: ['Ít đá', 'Không đá', 'Ít ngọt', 'Không đường', 'Không hành', 'Không ớt', 'Mang đi'],
+  retail: [],
+};
+
+/** Danh sách ghi chú nhanh theo cài đặt hoặc mặc định của loại hình tiệm. */
+export function quickNotesOf(s: Pick<Settings, 'quickNotes' | 'businessType'>): string[] {
+  return s.quickNotes ?? [...DEFAULT_QUICK_NOTES[s.businessType]];
 }
