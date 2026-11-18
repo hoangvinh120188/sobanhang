@@ -282,6 +282,9 @@ export function SettingsPage() {
                 Về mặc định
               </button>
             </div>
+            <p className="text-sm text-stone-500">
+              Dùng cho món không có nhóm hoặc nhóm không đoán được. Muốn đặt riêng cho từng nhóm, vào Hàng hóa → Danh mục.
+            </p>
             {quickNotes.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {quickNotes.map((q) => (

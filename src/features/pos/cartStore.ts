@@ -1,8 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import type { Order, OrderItem, Product } from '../../db/schema';
-import type { OrderDraft } from '../../domain/order';
-import { uid } from '../../domain/util';
+import { addOrderLine, normalizeNote, splitLineWithNote, type OrderDraft } from '../../domain/order';
 
 export const CART_STORAGE_KEY = 'sbh.cart';
 
@@ -22,9 +21,10 @@ export interface CartData {
 }
 
 interface CartState extends CartData {
-  add: (p: Product, modifiers?: OrderItem['modifiers'], qty?: number) => void;
+  add: (p: Product, modifiers?: OrderItem['modifiers'], qty?: number, note?: string) => void;
   setQty: (itemId: string, qty: number) => void;
   setItemNote: (itemId: string, note: string) => void;
+  splitItemNote: (itemId: string, note: string) => void;
   setDiscount: (n: number) => void;
   setTable: (t?: { id: string; name: string }) => void;
   setCustomer: (c?: { id: string; name: string }) => void;
@@ -142,31 +142,24 @@ export function sanitizeCartData(raw: unknown): CartData | null {
   };
 }
 
-const sameModifiers = (a: OrderItem['modifiers'], b: OrderItem['modifiers']) =>
-  a.length === b.length && a.every((m, i) => m.name === b[i].name && m.price === b[i].price);
-
 export const useCart = create<CartState>()(
   persist(
     (set) => ({
       ...emptyCart(),
 
-      add: (p, modifiers = [], qty = 1) =>
-        set((s) => {
-          const same = s.items.find((i) => i.productId === p.id && !i.note && sameModifiers(i.modifiers, modifiers));
-          if (same) {
-            return { items: s.items.map((i) => (i === same ? { ...i, qty: i.qty + qty } : i)), dirty: true };
-          }
-          const item: OrderItem = {
-            id: uid(),
+      add: (p, modifiers = [], qty = 1, note) =>
+        set((s) => ({
+          items: addOrderLine(s.items, {
             productId: p.id,
             name: p.name,
             price: p.price,
             cost: p.cost,
             qty,
             modifiers,
-          };
-          return { items: [...s.items, item], dirty: true };
-        }),
+            note,
+          }),
+          dirty: true,
+        })),
 
       setQty: (itemId, qty) =>
         set((s) => ({
@@ -176,7 +169,16 @@ export const useCart = create<CartState>()(
         })),
 
       setItemNote: (itemId, note) =>
-        set((s) => ({ items: s.items.map((i) => (i.id === itemId ? { ...i, note: note || undefined } : i)), dirty: true })),
+        set((s) => ({
+          items: s.items.map((i) => (i.id === itemId ? { ...i, note: normalizeNote(note) || undefined } : i)),
+          dirty: true,
+        })),
+
+      splitItemNote: (itemId, note) =>
+        set((s) => {
+          const items = splitLineWithNote(s.items, itemId, note);
+          return items === s.items ? s : { items, dirty: true };
+        }),
 
       setDiscount: (discount) => set({ discount, dirty: true }),
       setTable: (t) => set({ tableId: t?.id, tableName: t?.name, dirty: true }),

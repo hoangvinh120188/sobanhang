@@ -72,6 +72,36 @@ async function loadSampleImage(name: string): Promise<string | undefined> {
   }
 }
 
+const BACKFILL_KEY = 'sbh.sampleImagesBackfilled';
+
+/**
+ * Tiệm tạo trước khi có ảnh mẫu: gắn ảnh cho món trùng tên món mẫu mà chưa có ảnh. Chạy một lần mỗi máy.
+ * Không đụng món chủ tiệm đã tự đặt ảnh hoặc đã đổi tên.
+ */
+export async function backfillSampleImages(): Promise<void> {
+  try {
+    if (localStorage.getItem(BACKFILL_KEY)) return;
+  } catch {
+    return;
+  }
+  const targets = (await db.products.toArray()).filter((p) => !p.image && !p.deletedAt && SAMPLE_IMAGES[p.name]);
+  const images = await Promise.all(targets.map((p) => loadSampleImage(p.name)));
+  // Có món cần ảnh mà tải không được (mất mạng): để lần sau thử lại
+  if (images.some((img) => !img)) return;
+  const now = Date.now();
+  await db.transaction('rw', db.products, async () => {
+    for (let i = 0; i < targets.length; i++) {
+      const current = await db.products.get(targets[i].id);
+      if (current && !current.image) await db.products.update(current.id, { image: images[i], updatedAt: now });
+    }
+  });
+  try {
+    localStorage.setItem(BACKFILL_KEY, '1');
+  } catch {
+    /* bỏ qua */
+  }
+}
+
 /** Thêm dữ liệu mẫu theo loại hình để chủ tiệm dùng thử ngay. */
 export async function seedSampleData(type: BusinessType): Promise<void> {
   const retail = type === 'retail';

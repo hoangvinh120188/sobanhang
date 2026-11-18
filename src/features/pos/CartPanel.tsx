@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useDiningTables, useSettings } from '../../db/hooks';
-import { quickNotesOf, type Order, type OrderItem } from '../../db/schema';
+import { useCategories, useDiningTables, useProducts, useSettings } from '../../db/hooks';
+import { quickNotesForCategory, type Order, type OrderItem } from '../../db/schema';
 import { vnd } from '../../domain/money';
 import { calcTotals, lineTotal, saveOpenOrder } from '../../domain/order';
 import { sendToKitchen, type KitchenLine } from '../../domain/table';
@@ -19,12 +19,16 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
   const settings = useSettings();
   const cart = useCart();
   const tables = useDiningTables() ?? [];
+  const products = useProducts() ?? [];
+  const categories = useCategories() ?? [];
   const [picking, setPicking] = useState(false);
   const [showTableActions, setShowTableActions] = useState(false);
   const [kitchenPrint, setKitchenPrint] = useState<{ order: Order; lines: KitchenLine[] } | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
-  const quickNotes = quickNotesOf(settings);
   const noteItem = noteFor ? cart.items.find((i) => i.id === noteFor) : undefined;
+  const noteProduct = noteItem ? products.find((p) => p.id === noteItem.productId) : undefined;
+  const noteCategory = noteProduct?.categoryId ? categories.find((c) => c.id === noteProduct.categoryId) : undefined;
+  const quickNotes = noteItem ? quickNotesForCategory(noteCategory, settings) : [];
   const totals = calcTotals(cart.items, cart.discount);
   const empty = cart.items.length === 0;
 
@@ -210,9 +214,11 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
       {noteItem && (
         <NoteModal
           itemName={noteItem.name}
+          qty={noteItem.qty}
           initialNote={noteItem.note ?? ''}
           quickNotes={quickNotes}
           onSave={(note) => cart.setItemNote(noteItem.id, note)}
+          onSplit={(note) => cart.splitItemNote(noteItem.id, note)}
           onClose={() => setNoteFor(null)}
         />
       )}

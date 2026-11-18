@@ -46,6 +46,10 @@ thuê bao còn hạn. Lỗi thì im lặng, lần sau thử lại.
 - `orderId` trống = đơn mới chưa lưu; có = đang mở một đơn chờ.
 - `dirty` = có thay đổi chưa lưu. Trước khi thay giỏ bằng đơn khác phải hỏi nếu `dirty`.
 - Giỏ được giữ tạm trong máy ở localStorage (`sbh.cart`, phiên bản 1); tắt app / tải lại trang không mất, khi mở lại mà đơn chờ đã đóng thì xoá giỏ.
+- Gộp dòng (`sameLine`, `addOrderLine` trong `src/domain/order.ts`): bấm thêm món chỉ cộng dồn vào dòng có sẵn khi cùng món + cùng size/topping + cùng ghi chú (so sánh sau khi `trim`, không phân biệt hoa thường; rỗng = không ghi chú). Khác ghi chú thì tạo dòng mới.
+- Tách dòng khi sửa ghi chú (`splitLineWithNote` trong `src/domain/order.ts`): dòng có số lượng ≥ 2 khi đổi ghi chú và chọn "Chỉ 1 ly" sẽ tách 1 ly ra dòng mới (`id` mới) mang ghi chú mới, dòng cũ còn `N − 1` ly giữ ghi chú cũ; `sentQty` giữ đúng (`dòng cũ = min(sent, N − 1)`, `dòng mới = max(0, sent − (N − 1))`). Nếu dòng mới trùng hẳn với một dòng khác chưa báo bếp (`sentQty` = 0) thì gộp vào dòng đó; đã báo bếp thì để riêng.
+- Ly đã báo bếp rồi mới tách đổi ghi chú: lần báo bếp sau in "bớt 1 ly ghi chú cũ, thêm 1 ly ghi chú mới" (vì
+  `kitchenLines` so theo `id` của đơn đã lưu), để quầy pha biết làm lại. Chủ dự án duyệt 18/11/2026.
 
 ## 7. Ca bán — `src/domain/shift.ts`
 

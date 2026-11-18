@@ -2,7 +2,93 @@ import { db, type Order, type OrderItem, type PaymentMethod } from '../db/schema
 import { addDebtEntry } from './debt';
 import { canDo } from './orderState';
 import { moveStock } from './stock';
-import { dayKey, stamp } from './util';
+import { dayKey, stamp, uid } from './util';
+
+export function normalizeNote(note?: string): string {
+  return (note ?? '').trim();
+}
+
+export function sameModifiers(a: OrderItem['modifiers'], b: OrderItem['modifiers']): boolean {
+  return a.length === b.length && a.every((m, i) => m.name === b[i].name && m.price === b[i].price);
+}
+
+/** Hai dòng giống nhau khi cùng món, cùng size/topping và cùng ghi chú (trim, không phân biệt hoa thường). */
+export function sameLine(
+  a: Pick<OrderItem, 'productId' | 'modifiers' | 'note'>,
+  b: Pick<OrderItem, 'productId' | 'modifiers' | 'note'>,
+): boolean {
+  return (
+    a.productId === b.productId &&
+    sameModifiers(a.modifiers, b.modifiers) &&
+    normalizeNote(a.note).toLowerCase() === normalizeNote(b.note).toLowerCase()
+  );
+}
+
+/** Thêm món vào danh sách: cộng dồn vào dòng khớp `sameLine`, ngược lại tạo dòng mới. */
+export function addOrderLine(
+  items: OrderItem[],
+  candidate: Omit<OrderItem, 'id'>,
+  createId: () => string = uid,
+): OrderItem[] {
+  const cleanNote = normalizeNote(candidate.note) || undefined;
+  const normalized: Omit<OrderItem, 'id'> = { ...candidate, note: cleanNote };
+  const idx = items.findIndex((i) => sameLine(i, normalized));
+  if (idx >= 0) {
+    return items.map((i, k) => (k === idx ? { ...i, qty: i.qty + normalized.qty } : i));
+  }
+  return [...items, { ...normalized, id: createId() }];
+}
+
+/** Tách 1 ly từ dòng có số lượng >= 2 sang dòng mới với ghi chú mới; giữ đúng `sentQty` và gộp nếu trùng dòng chưa báo bếp. */
+export function splitLineWithNote(
+  items: OrderItem[],
+  itemId: string,
+  note: string,
+  createId: () => string = uid,
+): OrderItem[] {
+  const idx = items.findIndex((i) => i.id === itemId);
+  if (idx < 0) return items;
+  const target = items[idx];
+  const cleanNote = normalizeNote(note) || undefined;
+  if (normalizeNote(target.note).toLowerCase() === (cleanNote ?? '').toLowerCase()) {
+    return items;
+  }
+  if (target.qty < 2) {
+    return items.map((i, k) => (k === idx ? { ...i, note: cleanNote } : i));
+  }
+
+  const sent = target.sentQty ?? 0;
+  const oldSent = Math.min(sent, target.qty - 1);
+  const newSent = Math.max(0, sent - (target.qty - 1));
+  const updatedTarget: OrderItem = { ...target, qty: target.qty - 1, sentQty: oldSent };
+  const newLine: OrderItem = {
+    ...target,
+    id: createId(),
+    qty: 1,
+    note: cleanNote,
+    sentQty: newSent,
+  };
+
+  const mergeIdx = items.findIndex(
+    (i, k) => k !== idx && sameLine(i, newLine) && (i.sentQty ?? 0) === 0,
+  );
+  if (mergeIdx >= 0) {
+    return items.map((i, k) => {
+      if (k === idx) return updatedTarget;
+      if (k === mergeIdx) {
+        const mergedSent = (i.sentQty ?? 0) + newSent;
+        return {
+          ...i,
+          qty: i.qty + 1,
+          ...(mergedSent > 0 || i.sentQty !== undefined ? { sentQty: mergedSent } : {}),
+        };
+      }
+      return i;
+    });
+  }
+
+  return items.flatMap((i, k) => (k === idx ? [updatedTarget, newLine] : [i]));
+}
 
 export function unitPrice(item: Pick<OrderItem, 'price' | 'modifiers'>): number {
   return item.price + item.modifiers.reduce((s, m) => s + m.price, 0);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, parseBackup, restoreBackup } from '../backup/backup';
 import { db, type OrderItem } from '../db/schema';
-import { payOrder, saveOpenOrder } from './order';
+import { payOrder, saveOpenOrder, splitLineWithNote } from './order';
 import { kitchenLines, mergeOrders, moveOrderToTable, sendToKitchen, splitOrder } from './table';
 import { stamp } from './util';
 
@@ -154,6 +154,26 @@ describe('phiếu bếp', () => {
     const r3 = await sendToKitchen({ id: r1.order.id, items: r2.order.items, discount: 0 });
     expect(r3.lines).toEqual([]);
     expect((await db.orders.get(r1.order.id))!.items.every((i) => i.sentQty === i.qty)).toBe(true);
+  });
+  it('dòng 3 ly (2 đã báo, 1 chưa báo) → tách 1 ly chưa báo đổi ghi chú → chỉ in 1 ly mới tách', async () => {
+    const r1 = await sendToKitchen({ items: [mk('A', 2, { note: 'Ít đá' })], discount: 0 });
+    const withAdded = [{ ...r1.order.items[0], qty: 3 }];
+    const splitItems = splitLineWithNote(withAdded, withAdded[0].id, 'Không đá');
+    const r2 = await sendToKitchen({ id: r1.order.id, items: splitItems, discount: 0 });
+    expect(r2.lines).toEqual([{ name: 'A', qty: 1, modifiers: [], note: 'Không đá' }]);
+  });
+  // Chủ dự án duyệt 18/11/2026: ly đã báo bếp mà đổi ghi chú thì phiếu bếp báo đổi (bớt ly cũ, thêm ly mới)
+  // để quầy pha biết làm lại; ly không đổi thì không in lại.
+  it('dòng 2 ly đã báo bếp → tách 1 ly đổi ghi chú → phiếu bếp chỉ báo đổi đúng 1 ly', async () => {
+    const r1 = await sendToKitchen({ items: [mk('A', 2, { note: 'Ít đá' })], discount: 0 });
+    const splitItems = splitLineWithNote(r1.order.items, r1.order.items[0].id, 'Không đá');
+    const r2 = await sendToKitchen({ id: r1.order.id, items: splitItems, discount: 0 });
+    expect(r2.lines).toEqual([
+      { name: 'A', qty: -1, modifiers: [], note: 'Ít đá' },
+      { name: 'A', qty: 1, modifiers: [], note: 'Không đá' },
+    ]);
+    const r3 = await sendToKitchen({ id: r2.order.id, items: r2.order.items, discount: 0 });
+    expect(r3.lines).toEqual([]);
   });
 });
 

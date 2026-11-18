@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Order, Product } from '../../db/schema';
+import { calcTotals } from '../../domain/order';
 import { stamp } from '../../domain/util';
 import { CART_STORAGE_KEY, sanitizeCartData, useCart } from './cartStore';
 
@@ -269,5 +270,68 @@ describe('sanitizeCartData', () => {
     expect(sanitizeCartData({ items: 'bad', discount: 0, note: '', dirty: false })).toBeNull();
     expect(sanitizeCartData({ items: [], discount: -1, note: '', dirty: false })).toBeNull();
     expect(sanitizeCartData({ items: [], discount: 0, note: 123, dirty: false })).toBeNull();
+  });
+});
+
+describe('cartStore gộp và tách theo ghi chú', () => {
+  it('cùng món cùng size khác ghi chú thành 2 dòng; thêm lại ghi chú cũ thì cộng dồn', () => {
+    const p = makeProduct();
+    const sizeVua = [{ name: 'Vừa', price: 5_000 }];
+
+    useCart.getState().add(p, sizeVua, 1, 'Ít đá');
+    useCart.getState().add(p, sizeVua, 1, 'Không đá');
+    expect(useCart.getState().items).toHaveLength(2);
+    expect(useCart.getState().items.map((i) => [i.qty, i.note])).toEqual([
+      [1, 'Ít đá'],
+      [1, 'Không đá'],
+    ]);
+
+    useCart.getState().add(p, sizeVua, 1, '  ít đá ');
+    expect(useCart.getState().items).toHaveLength(2);
+    expect(useCart.getState().items[0].qty).toBe(2);
+    expect(useCart.getState().items[1].qty).toBe(1);
+  });
+
+  it('add không ghi chú hoặc toàn khoảng trắng chỉ gộp vào dòng không ghi chú', () => {
+    const p = makeProduct();
+    useCart.getState().add(p, [], 1, 'Ít đá');
+    useCart.getState().add(p, [], 1, '   ');
+    useCart.getState().add(p, [], 1);
+
+    const items = useCart.getState().items;
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ qty: 1, note: 'Ít đá' });
+    expect(items[1]).toMatchObject({ qty: 2, note: undefined });
+  });
+
+  it('splitItemNote tách 1 ly giữ nguyên tổng tiền, sentQty và đánh dấu dirty', () => {
+    const order = makeOrder({
+      items: [
+        {
+          id: 'item-1',
+          productId: 'prod-1',
+          name: 'Cà phê sữa',
+          price: 25_000,
+          cost: 10_000,
+          qty: 2,
+          modifiers: [{ name: 'Vừa', price: 5_000 }],
+          note: 'Ít đá',
+          sentQty: 2,
+        },
+      ],
+      subtotal: 60_000,
+      total: 60_000,
+    });
+    useCart.getState().load(order);
+    expect(useCart.getState().dirty).toBe(false);
+
+    useCart.getState().splitItemNote('item-1', 'Không đá');
+    const state = useCart.getState();
+    expect(state.dirty).toBe(true);
+    expect(state.items).toHaveLength(2);
+    expect(state.items[0]).toMatchObject({ id: 'item-1', qty: 1, note: 'Ít đá', sentQty: 1 });
+    expect(state.items[1]).toMatchObject({ qty: 1, note: 'Không đá', sentQty: 1 });
+    expect(state.items[1].id).not.toBe('item-1');
+    expect(calcTotals(state.items, state.discount).total).toBe(60_000);
   });
 });

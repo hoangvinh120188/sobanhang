@@ -30,7 +30,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         // Yêu cầu tới máy chủ sao lưu luôn đi thẳng ra mạng, không lấy từ bộ nhớ offline
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [

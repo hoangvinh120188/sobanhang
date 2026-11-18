@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { stripDiacritics } from '../domain/util';
 
 export const SCHEMA_VERSION = 2;
 
@@ -52,6 +53,8 @@ export interface Base {
 export interface Category extends Base {
   name: string;
   sortOrder: number;
+  /** Ghi chú nhanh riêng cho nhóm; không có = đoán theo tên nhóm hoặc dùng danh sách chung */
+  quickNotes?: string[];
 }
 
 export interface Product extends Base {
@@ -222,7 +225,7 @@ export class ShopDB extends Dexie {
   constructor(name = 'quanly-shop') {
     super(name);
     // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket, callNumber, serving,
-    // servedAt) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
+    // servedAt, Category.quickNotes) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
     this.version(1).stores({
       settings: 'id',
       categories: 'id, sortOrder',
@@ -293,7 +296,38 @@ const DEFAULT_QUICK_NOTES: Record<BusinessType, readonly string[]> = {
   retail: [],
 };
 
+const DRINK_QUICK_NOTES: readonly string[] = ['Ít đá', 'Không đá', 'Đá riêng', 'Ít ngọt', 'Không đường', 'Mang đi'];
+const FOOD_QUICK_NOTES: readonly string[] = ['Không hành', 'Không ớt', 'Không rau', 'Nhiều tương', 'Mang đi'];
+
+const DRINK_KEYWORDS = ['ca phe', 'cafe', 'coffee', 'tra', 'nuoc', 'sinh to', 'nuoc ep', 'sua', 'da xay', 'soda'];
+const FOOD_KEYWORDS = ['banh mi', 'com', 'bun', 'pho', 'mi', 'xoi', 'hu tieu', 'chao', 'banh'];
+
+function hasKeyword(normalizedPadded: string, keywords: readonly string[]): boolean {
+  return keywords.some((kw) => normalizedPadded.includes(` ${kw} `));
+}
+
 /** Danh sách ghi chú nhanh theo cài đặt hoặc mặc định của loại hình tiệm. */
 export function quickNotesOf(s: Pick<Settings, 'quickNotes' | 'businessType'>): string[] {
   return s.quickNotes ?? [...DEFAULT_QUICK_NOTES[s.businessType]];
+}
+
+/** Danh sách ghi chú nhanh cho một nhóm món: ưu tiên tự đặt, rồi đoán theo tên nhóm, cuối cùng danh sách chung. */
+export function quickNotesForCategory(
+  category: Pick<Category, 'name' | 'quickNotes'> | undefined,
+  settings: Pick<Settings, 'quickNotes' | 'businessType'>,
+): string[] {
+  if (!category) return quickNotesOf(settings);
+  if (category.quickNotes !== undefined) return [...category.quickNotes];
+  // Tiệm bán lẻ (điện nước, tạp hóa) có nhóm như "Đồ nước": không đoán theo tên, tránh hiện "Ít đá"
+  if (settings.businessType === 'retail') return quickNotesOf(settings);
+  const normalized = stripDiacritics(category.name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (normalized) {
+    const padded = ` ${normalized} `;
+    if (hasKeyword(padded, DRINK_KEYWORDS)) return [...DRINK_QUICK_NOTES];
+    if (hasKeyword(padded, FOOD_KEYWORDS)) return [...FOOD_QUICK_NOTES];
+  }
+  return quickNotesOf(settings);
 }

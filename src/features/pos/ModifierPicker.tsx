@@ -3,17 +3,20 @@ import type { ModifierGroup, OrderItem, Product } from '../../db/schema';
 import { vnd } from '../../domain/money';
 import { Stepper } from '../../ui/inputs';
 import { Modal } from '../../ui/Modal';
+import { hasQuickNote, toggleQuickNote } from './NoteModal';
 
-/** Chọn size / topping trước khi thêm món vào đơn. */
+/** Chọn size / topping và ghi chú trước khi thêm món vào đơn. */
 export function ModifierPicker({
   product,
   groups,
+  quickNotes = [],
   onAdd,
   onClose,
 }: {
   product: Product;
   groups: ModifierGroup[];
-  onAdd: (modifiers: OrderItem['modifiers'], qty: number) => void;
+  quickNotes?: string[];
+  onAdd: (modifiers: OrderItem['modifiers'], qty: number, note: string) => void;
   onClose: () => void;
 }) {
   // Nhóm chọn-một mặc định lấy lựa chọn đầu tiên
@@ -21,6 +24,7 @@ export function ModifierPicker({
     Object.fromEntries(groups.map((g) => [g.id, !g.multi && g.options[0] ? [g.options[0].id] : []])),
   );
   const [qty, setQty] = useState(1);
+  const [note, setNote] = useState('');
 
   const toggle = (g: ModifierGroup, optionId: string) =>
     setPicked((p) => {
@@ -33,6 +37,7 @@ export function ModifierPicker({
     g.options.filter((o) => picked[g.id]?.includes(o.id)).map((o) => ({ name: o.name, price: o.price })),
   );
   const price = (product.price + modifiers.reduce((s, m) => s + m.price, 0)) * qty;
+  const submit = () => onAdd(modifiers, qty, note.trim());
 
   return (
     <Modal
@@ -41,7 +46,7 @@ export function ModifierPicker({
       footer={
         <div className="flex items-center gap-3">
           <Stepper value={qty} onChange={setQty} min={1} />
-          <button className="btn-primary btn-lg min-w-0 flex-1 tabular-nums" onClick={() => onAdd(modifiers, qty)}>
+          <button type="button" className="btn-primary btn-lg min-w-0 flex-1 tabular-nums" onClick={submit}>
             Thêm · {vnd(price)}
           </button>
         </div>
@@ -59,6 +64,7 @@ export function ModifierPicker({
                 return (
                   <button
                     key={o.id}
+                    type="button"
                     aria-pressed={on}
                     className={`chip min-h-11 ${on ? 'chip-on' : ''}`}
                     onClick={() => toggle(g, o.id)}
@@ -71,6 +77,34 @@ export function ModifierPicker({
             </div>
           </div>
         ))}
+        <div>
+          <div className="label">Ghi chú</div>
+          {quickNotes.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {quickNotes.map((q) => {
+                const on = hasQuickNote(note, q);
+                return (
+                  <button
+                    key={q}
+                    type="button"
+                    aria-pressed={on}
+                    className={`chip min-h-11 ${on ? 'chip-on' : ''}`}
+                    onClick={() => setNote((cur) => toggleQuickNote(cur, q))}
+                  >
+                    {q}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <input
+            className="input"
+            placeholder="Ghi chú khác"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+          />
+        </div>
       </div>
     </Modal>
   );

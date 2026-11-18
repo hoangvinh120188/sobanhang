@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useCategories, useModifierGroups, useProducts, useSettings } from '../../db/hooks';
-import { db, type Category, type ModifierGroup, type Product } from '../../db/schema';
+import { db, quickNotesForCategory, type Category, type ModifierGroup, type Product } from '../../db/schema';
 import { fmt, vnd } from '../../domain/money';
 import { matches, stamp, uid } from '../../domain/util';
 import { confirmDialog, toast } from '../../ui/dialogs';
@@ -118,11 +118,47 @@ function CategoryList({ onEdit }: { onEdit: (c: Category) => void }) {
 }
 
 function CategoryForm({ category, onClose }: { category?: Category; onClose: () => void }) {
+  const settings = useSettings();
   const [name, setName] = useState(category?.name ?? '');
+  const [customNotes, setCustomNotes] = useState<string[] | undefined>(category?.quickNotes);
+  const [newQuickNote, setNewQuickNote] = useState('');
+
+  const appliedNotes = quickNotesForCategory({ name, quickNotes: customNotes }, settings);
+  const isCustom = customNotes !== undefined;
+
+  const addQuickNote = () => {
+    const v = newQuickNote.trim();
+    if (!v) return;
+    if (v.length > 30) {
+      toast('Ghi chú tối đa 30 ký tự', 'error');
+      return;
+    }
+    if (appliedNotes.some((q) => q.toLowerCase() === v.toLowerCase())) {
+      toast('Ghi chú này đã có rồi', 'error');
+      return;
+    }
+    setCustomNotes([...appliedNotes, v]);
+    setNewQuickNote('');
+  };
+
+  const removeQuickNote = (index: number) => {
+    setCustomNotes(appliedNotes.filter((_, i) => i !== index));
+  };
+
   const save = async () => {
-    if (!name.trim()) return toast('Chưa nhập tên', 'error');
-    if (category) await db.categories.update(category.id, { name: name.trim(), updatedAt: Date.now() });
-    else await db.categories.add({ ...stamp(), name: name.trim(), sortOrder: Date.now() });
+    const trimmedName = name.trim();
+    if (!trimmedName) return toast('Chưa nhập tên', 'error');
+    const now = Date.now();
+    if (category) {
+      const patch: Partial<Category> = { name: trimmedName, updatedAt: now };
+      if (customNotes !== undefined) patch.quickNotes = customNotes;
+      else if (category.quickNotes !== undefined) patch.quickNotes = undefined;
+      await db.categories.update(category.id, patch);
+    } else {
+      const doc: Category = { ...stamp(now), name: trimmedName, sortOrder: now };
+      if (customNotes !== undefined) doc.quickNotes = customNotes;
+      await db.categories.add(doc);
+    }
     onClose();
   };
   const remove = async () => {
@@ -162,26 +198,79 @@ function CategoryForm({ category, onClose }: { category?: Category; onClose: () 
       footer={
         <div className="flex gap-2">
           {category && (
-            <button className="btn-secondary text-red-600" onClick={remove} aria-label="Xóa">
+            <button type="button" className="btn-secondary text-red-600" onClick={remove} aria-label="Xóa">
               <Icon name="trash" size={20} />
             </button>
           )}
-          <button className="btn-primary flex-1" onClick={save}>
+          <button type="button" className="btn-primary flex-1" onClick={save}>
             Lưu
           </button>
         </div>
       }
     >
-      <Field label="Tên danh mục">
-        <input
-          className="input"
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && save()}
-          placeholder="Ví dụ: Cà phê"
-        />
-      </Field>
+      <div className="flex flex-col gap-4">
+        <Field label="Tên danh mục">
+          <input
+            className="input"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && save()}
+            placeholder="Ví dụ: Cà phê"
+          />
+        </Field>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="label mb-0">Ghi chú nhanh cho nhóm này</span>
+            <button
+              type="button"
+              className="btn-ghost px-3 text-sm"
+              disabled={!isCustom}
+              onClick={() => setCustomNotes(undefined)}
+            >
+              Dùng mặc định
+            </button>
+          </div>
+          {appliedNotes.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {appliedNotes.map((q, i) => (
+                <span key={`${q}-${i}`} className="chip min-h-11 max-w-full shrink gap-1 pr-1 pl-4">
+                  <span className="min-w-0 truncate">{q}</span>
+                  <button
+                    type="button"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-stone-500 transition-colors duration-150 hover:bg-stone-100 hover:text-stone-900"
+                    aria-label={`Xóa ghi chú ${q}`}
+                    onClick={() => removeQuickNote(i)}
+                  >
+                    <Icon name="x" size={16} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-stone-500">Chưa có ghi chú nhanh nào.</p>
+          )}
+          <div className="flex gap-2">
+            <input
+              className="input min-w-0 flex-1"
+              maxLength={30}
+              aria-label="Ghi chú nhanh mới"
+              placeholder="Thêm ghi chú nhanh"
+              value={newQuickNote}
+              onChange={(e) => setNewQuickNote(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addQuickNote();
+                }
+              }}
+            />
+            <button type="button" className="btn-secondary shrink-0" disabled={!newQuickNote.trim()} onClick={addQuickNote}>
+              Thêm
+            </button>
+          </div>
+        </div>
+      </div>
     </Modal>
   );
 }

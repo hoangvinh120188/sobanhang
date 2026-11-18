@@ -1,12 +1,15 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCategories, useModifierGroups, useOpenOrders, useProducts, useSettings, useWaitingOrders } from '../../db/hooks';
-import { db, type Order, type Product } from '../../db/schema';
+import { db, quickNotesForCategory, type Order, type Product } from '../../db/schema';
 import { fmt, vnd } from '../../domain/money';
 import { calcTotals } from '../../domain/order';
 import { canDo } from '../../domain/orderState';
+import { summarize } from '../../domain/report';
 import { orderNumber } from '../../domain/serving';
-import { matches } from '../../domain/util';
+import { matches, startOfDay } from '../../domain/util';
+import { CATEGORY_COLORS, categoryColor } from '../../ui/categoryColor';
 import { toast } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Empty, SearchBox } from '../../ui/inputs';
@@ -25,6 +28,11 @@ export function PosPage() {
   const settings = useSettings();
   const products = useProducts();
   const categories = useCategories() ?? [];
+  // Tô theo thứ tự nhóm để các nhóm cạnh nhau không trùng màu (tối đa 8 nhóm mới lặp lại)
+  const colorOf = (id: string | undefined) => {
+    const i = categories.findIndex((c) => c.id === id);
+    return i < 0 ? categoryColor(undefined) : CATEGORY_COLORS[i % CATEGORY_COLORS.length];
+  };
   const groups = useModifierGroups() ?? [];
   const openOrders = useOpenOrders() ?? [];
   const waitingOrders = useWaitingOrders() ?? [];
@@ -118,6 +126,11 @@ export function PosPage() {
   const waitingCount = waitingOrders.length;
   const showWaitingBtn = !!settings.modules.callNumber;
   const showOpenBtn = !settings.modules.callNumber || settings.modules.tables;
+  const today = useLiveQuery(async () => {
+    const from = startOfDay(Date.now());
+    const rows = await db.orders.where('paidAt').aboveOrEqual(from).toArray();
+    return summarize(rows.filter((o) => o.status === 'paid'));
+  }, []);
 
   return (
     <div className="flex h-full">
@@ -161,15 +174,40 @@ export function PosPage() {
               </button>
             )}
           </div>
+          <Link
+            to="/reports"
+            className="card mt-3 flex min-h-11 items-center justify-between gap-3 px-4 py-2 transition-colors duration-150 hover:bg-stone-50"
+          >
+            <span className="min-w-0 truncate text-sm text-stone-600">
+              <span className="font-medium text-stone-900">Hôm nay</span>
+              {today && today.orderCount > 0 && <span className="tabular-nums"> · {fmt(today.orderCount)} đơn</span>}
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              {today && today.orderCount > 0 ? (
+                <span className="text-lg font-semibold text-brand-700 tabular-nums">{vnd(today.revenue)}</span>
+              ) : today ? (
+                <span className="text-sm text-stone-600">Chưa bán đơn nào</span>
+              ) : null}
+              <Icon name="right" size={16} className="text-stone-500" />
+            </span>
+          </Link>
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-3">
             <button className={`chip ${cat === 'all' ? 'chip-on' : ''}`} onClick={() => setCat('all')}>
               Tất cả
             </button>
-            {categories.map((c) => (
-              <button key={c.id} className={`chip ${cat === c.id ? 'chip-on' : ''}`} onClick={() => setCat(c.id)}>
-                {c.name}
-              </button>
-            ))}
+            {categories.map((c) => {
+              const active = cat === c.id;
+              const color = colorOf(c.id);
+              return (
+                <button
+                  key={c.id}
+                  className={`chip ${active ? 'chip-on' : `border-transparent ${color.bg} ${color.text}`}`}
+                  onClick={() => setCat(c.id)}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
           </div>
         </header>
 
@@ -184,25 +222,40 @@ export function PosPage() {
             </Empty>
           )}
           {products && products.length > 0 && visible.length === 0 && <Empty>Không tìm thấy món phù hợp.</Empty>}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]">
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]">
             {visible.map((p) => {
               const inCart = qtyByProduct.get(p.id) ?? 0;
               const out = p.trackStock && p.stock <= 0;
+              const color = colorOf(p.categoryId);
+              const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
               return (
                 <button
                   key={p.id}
                   onClick={() => tap(p)}
-                  className={`card relative flex min-h-28 flex-col text-left transition-[transform,background-color] duration-150 hover:bg-stone-50 active:scale-[0.98] ${inCart ? 'border-2 border-stone-900' : ''}`}
+                  className={`card relative flex min-w-0 flex-col text-left transition-[transform,background-color] duration-150 hover:bg-stone-50 active:scale-[0.98] ${inCart ? 'border-brand-600 ring-2 ring-brand-600' : ''}`}
                 >
-                  {p.image && <img src={p.image} alt="" className="h-20 w-full rounded-t-2xl object-cover" />}
-                  <span className="flex flex-1 flex-col p-3">
+                  {p.image ? (
+                    <img
+                      src={p.image}
+                      alt=""
+                      className={`aspect-square w-full shrink-0 rounded-t-2xl object-cover ${out ? 'opacity-50' : ''}`}
+                    />
+                  ) : (
                     <span
-                      className={`line-clamp-2 flex-1 leading-tight font-medium text-stone-900`}
+                      aria-hidden
+                      className={`flex aspect-square w-full shrink-0 items-center justify-center rounded-t-2xl text-[2rem] leading-none font-semibold ${color.bg} ${color.text} ${out ? 'opacity-50' : ''}`}
                     >
+                      {initial}
+                    </span>
+                  )}
+                  <span className="flex flex-1 flex-col p-2.5 sm:p-3">
+                    <span className="line-clamp-2 flex-1 text-sm leading-tight font-medium text-stone-900 sm:text-base">
                       {p.name}
                     </span>
-                    <span className="mt-1 flex items-baseline justify-between gap-1">
-                      <span className="font-medium text-stone-900 tabular-nums">{vnd(p.price)}</span>
+                    <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5">
+                      <span className="text-sm font-medium text-stone-900 tabular-nums sm:text-base">
+                        {vnd(p.price)}
+                      </span>
                       {p.trackStock && (
                         <span className={`text-xs tabular-nums ${out ? 'font-medium text-red-600' : 'text-stone-500'}`}>
                           {out ? 'Hết' : `Còn ${fmt(p.stock)}`}
@@ -211,7 +264,7 @@ export function PosPage() {
                     </span>
                   </span>
                   {inCart > 0 && (
-                    <span className="absolute -top-2 -right-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-stone-900 ring-2 ring-white px-2 text-sm font-medium text-white tabular-nums">
+                    <span className="absolute -top-2 -right-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-brand-600 px-2 text-sm font-medium text-white ring-2 ring-white tabular-nums">
                       {inCart}
                     </span>
                   )}
@@ -262,9 +315,13 @@ export function PosPage() {
         <ModifierPicker
           product={picking}
           groups={groupsOf(picking)}
+          quickNotes={quickNotesForCategory(
+            picking.categoryId ? categories.find((c) => c.id === picking.categoryId) : undefined,
+            settings,
+          )}
           onClose={() => setPicking(null)}
-          onAdd={(mods, qty) => {
-            cart.add(picking, mods, qty);
+          onAdd={(mods, qty, note) => {
+            cart.add(picking, mods, qty, note);
             setPicking(null);
           }}
         />

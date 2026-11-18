@@ -20,6 +20,7 @@ Chủ dự án chốt 17/11/2026. Mọi màn trong app (không tính trang giớ
   **chỉ** cho nút chính của màn, mục đang chọn (tab, chip, nav), số tổng tiền, trạng thái đang chọn.
   Nút +/− số lượng, biểu tượng, viền thẻ món thường **không** dùng màu nhấn.
 - Màu ý nghĩa: đỏ `red-600` cho xóa/lỗi, hổ phách `amber` cho chờ/nhắc. Không dùng chuyển màu, không bóng màu.
+- Màu nhóm món (`src/ui/categoryColor.ts`): chỉ cho chip nhóm chưa chọn và ô món chưa có ảnh; luôn là màu nhạt, không dùng cho nút.
 
 ## Chữ
 
@@ -72,5 +73,6 @@ Chủ dự án chốt 17/11/2026. Mọi màn trong app (không tính trang giớ
   cho nút chính). Ngoại lệ: chip chọn hình thức thanh toán dùng `chip-on` như nhau.
 - `Modal`: tiêu đề 18/600, nút đóng `btn-icon`; phần nút ở đáy dùng `.bottom-bar`.
 - `Page`: thanh tiêu đề cao 56, tiêu đề 18/600; nút hành động bên phải là `btn-primary` (48) hoặc `btn-icon`.
-- Thẻ món ở màn bán: trắng, viền `stone-200`; đã chọn thì viền `stone-900` 2px và huy hiệu số lượng nền `stone-900`.
+- Thẻ món ở màn bán (chốt 18/11/2026): ảnh vuông ở trên, chưa có ảnh thì chữ cái đầu trên nền màu nhóm; đã chọn
+  thì viền `brand-600` 2px và huy hiệu số lượng nền `brand-600`. Đầu màn bán có thẻ "Hôm nay" (tiền đã thu).
 - Dải nhắc (cài app, sao lưu): một dòng cao 44, chữ 14, có nút đóng; nhắc cài app chỉ hiện ở màn Bán hàng.

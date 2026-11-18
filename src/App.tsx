@@ -12,6 +12,7 @@ import { PinLock } from './features/auth/PinLock';
 import { PinSetupPage } from './features/auth/PinSetupPage';
 import { SettingsContext } from './db/hooks';
 import { db, type Settings } from './db/schema';
+import { backfillSampleImages } from './db/seed';
 import { CustomersPage } from './features/customers/CustomersPage';
 import { InventoryPage } from './features/inventory/InventoryPage';
 import { PurchasePage } from './features/inventory/PurchasePage';
@@ -59,6 +60,10 @@ function AuthenticatedApp({ settings, publicRoutes }: { settings: Settings; publ
   const sellFree = usePin((s) => s.sellFree);
   const [locked, setLocked] = useState(() => shouldLock(getLastActive(), Date.now()));
   const lastTouchRef = useRef(0);
+
+  useEffect(() => {
+    backfillSampleImages().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (locked) return;
