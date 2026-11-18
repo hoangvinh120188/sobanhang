@@ -38,6 +38,8 @@ export interface Settings {
   autoPrint?: 'off' | 'bluetooth' | 'usb' | 'system';
   /** Bật nút "Báo bếp". Không có = false */
   kitchenTicket?: boolean;
+  /** Bật màn hình làm món (gửi phiếu sang máy làm món). Không có = false */
+  kitchenScreen?: boolean;
   /** Danh sách ghi chú nhanh cho từng món. Không có = mặc định theo loại hình */
   quickNotes?: string[];
 }
@@ -224,8 +226,8 @@ export class ShopDB extends Dexie {
 
   constructor(name = 'quanly-shop') {
     super(name);
-    // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket, callNumber, serving,
-    // servedAt, Category.quickNotes) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
+    // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket, kitchenScreen,
+    // callNumber, serving, servedAt, Category.quickNotes) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
     this.version(1).stores({
       settings: 'id',
       categories: 'id, sortOrder',

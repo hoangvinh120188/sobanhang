@@ -29,6 +29,12 @@
     "PAY_BANK_BIN": "",
     "PAY_ACCOUNT_NO": "",
     "PAY_ACCOUNT_NAME": ""
-  }
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "KITCHEN", "class_name": "KitchenRoom" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["KitchenRoom"] }
+  ]
   // Bí mật SESSION_SECRET không ghi ở đây: npx wrangler secret put SESSION_SECRET
 }

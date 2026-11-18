@@ -23,4 +23,12 @@ describe('entryStage', () => {
   it('đã đăng nhập, đã có PIN, đã thiết lập → vào app', () => {
     expect(entryStage({ signedIn: true, hasPin: true, onboarded: true })).toBe('app');
   });
+  it('chưa thiết lập tiệm và có mã máy làm món → vào màn làm món (trước đăng nhập)', () => {
+    expect(entryStage({ signedIn: false, hasPin: false, onboarded: false, kitchen: true })).toBe('kitchen');
+    expect(entryStage({ signedIn: true, hasPin: true, onboarded: false, kitchen: true })).toBe('kitchen');
+  });
+  it('đã thiết lập tiệm dù có cờ kitchen vẫn không vào màn làm món', () => {
+    expect(entryStage({ signedIn: true, hasPin: true, onboarded: true, kitchen: true })).toBe('app');
+    expect(entryStage({ signedIn: false, hasPin: false, onboarded: true, kitchen: true })).toBe('login');
+  });
 });

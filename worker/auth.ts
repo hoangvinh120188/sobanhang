@@ -92,28 +92,67 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
+const DAY_MS = 24 * 3600 * 1000;
 const SESSION_DAYS = 90;
+const KITCHEN_DAYS = 365;
+
+async function signHmacToken(data: Record<string, unknown>, keySecret: string): Promise<string> {
+  const payload = bytesToB64url(enc.encode(JSON.stringify(data)));
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(keySecret), enc.encode(payload));
+  return `${payload}.${bytesToB64url(new Uint8Array(sig))}`;
+}
+
+async function verifyHmacToken(
+  token: string,
+  keySecret: string,
+  now: number,
+): Promise<Record<string, unknown> | null> {
+  const parts = token.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [payload, sig] = parts;
+  try {
+    const ok = await crypto.subtle.verify('HMAC', await hmacKey(keySecret), b64urlToBytes(sig), enc.encode(payload));
+    if (!ok) return null;
+    const data = JSON.parse(dec.decode(b64urlToBytes(payload))) as Record<string, unknown>;
+    if (typeof data.exp !== 'number' || data.exp < now) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
 
 /** Phiên đăng nhập của app: "<nội dung>.<chữ ký HMAC>". */
 export async function signSession(userId: string, secret: string, now = Date.now()): Promise<string> {
   if (!secret || secret.length < 16) throw new Error('Máy chủ chưa cài SESSION_SECRET');
-  const payload = bytesToB64url(enc.encode(JSON.stringify({ uid: userId, exp: now + SESSION_DAYS * 24 * 3600 * 1000 })));
-  const sig = await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(payload));
-  return `${payload}.${bytesToB64url(new Uint8Array(sig))}`;
+  return signHmacToken({ uid: userId, exp: now + SESSION_DAYS * DAY_MS }, secret);
 }
 
 /** Trả về mã người dùng, hoặc null nếu phiên sai / hết hạn. */
 export async function verifySession(token: string, secret: string, now = Date.now()): Promise<string | null> {
   if (!secret || secret.length < 16) return null;
-  const [payload, sig] = token.split('.');
-  if (!payload || !sig) return null;
-  try {
-    const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), b64urlToBytes(sig), enc.encode(payload));
-    if (!ok) return null;
-    const data = JSON.parse(dec.decode(b64urlToBytes(payload))) as { uid?: unknown; exp?: unknown };
-    if (typeof data.uid !== 'string' || typeof data.exp !== 'number' || data.exp < now) return null;
-    return data.uid;
-  } catch {
-    return null;
-  }
+  const data = await verifyHmacToken(token, secret, now);
+  return data && typeof data.uid === 'string' ? data.uid : null;
+}
+
+/** Mã máy làm món: ký bằng khoá riêng (secret + ':kitchen'), sống 365 ngày, không dùng thay phiên được. */
+export async function signKitchenToken(
+  userId: string,
+  deviceId: string,
+  secret: string,
+  now = Date.now(),
+): Promise<string> {
+  if (!secret || secret.length < 16) throw new Error('Máy chủ chưa cài SESSION_SECRET');
+  return signHmacToken({ uid: userId, did: deviceId, exp: now + KITCHEN_DAYS * DAY_MS }, `${secret}:kitchen`);
+}
+
+/** Trả về { uid, did } cho máy làm món, hoặc null nếu mã sai / hết hạn. */
+export async function verifyKitchenToken(
+  token: string,
+  secret: string,
+  now = Date.now(),
+): Promise<{ uid: string; did: string } | null> {
+  if (!secret || secret.length < 16) return null;
+  const data = await verifyHmacToken(token, `${secret}:kitchen`, now);
+  if (!data || typeof data.uid !== 'string' || !data.uid || typeof data.did !== 'string' || !data.did) return null;
+  return { uid: data.uid, did: data.did };
 }

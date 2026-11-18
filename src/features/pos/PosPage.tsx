@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { startKitchenLink, useKitchenLink } from '../../cloud/kitchenLink';
 import { useCategories, useModifierGroups, useOpenOrders, useProducts, useSettings, useWaitingOrders } from '../../db/hooks';
 import { db, quickNotesForCategory, type Order, type Product } from '../../db/schema';
 import { fmt, vnd } from '../../domain/money';
@@ -36,7 +37,14 @@ export function PosPage() {
   const groups = useModifierGroups() ?? [];
   const openOrders = useOpenOrders() ?? [];
   const waitingOrders = useWaitingOrders() ?? [];
+  const kitchenStatus = useKitchenLink((s) => s.status);
   const cart = useCart();
+
+  useEffect(() => {
+    if (settings.kitchenScreen && useKitchenLink.getState().status === 'off') {
+      void startKitchenLink();
+    }
+  }, [settings.kitchenScreen]);
 
   const [cat, setCat] = useState('all');
   const [q, setQ] = useState('');
@@ -174,6 +182,18 @@ export function PosPage() {
               </button>
             )}
           </div>
+          {settings.kitchenScreen && (
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+              <span className="min-w-0 truncate font-medium text-stone-500">{settings.shopName}</span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-stone-700">
+                <span
+                  aria-hidden
+                  className={`h-2 w-2 rounded-full ${kitchenStatus === 'online' ? 'bg-emerald-600' : 'bg-stone-400'}`}
+                />
+                <span>{kitchenStatus === 'online' ? 'Bếp' : 'Bếp mất nối'}</span>
+              </span>
+            </div>
+          )}
           <Link
             to="/reports"
             className="card mt-3 flex min-h-11 items-center justify-between gap-3 px-4 py-2 transition-colors duration-150 hover:bg-stone-50"

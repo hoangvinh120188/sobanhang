@@ -1,10 +1,13 @@
 /* Máy chủ sao lưu đám mây: đăng nhập Google, thuê bao kích hoạt tay, lưu / lấy file sao lưu. */
-import { signSession, verifyGoogleToken, verifySession } from './auth';
+import { signKitchenToken, signSession, verifyGoogleToken, verifyKitchenToken, verifySession } from './auth';
 import { activeUntil, extend, isActive, newPayCode, PLAN_MONTHS, trialEnd, type Plan } from './sub';
+
+export { KitchenRoom } from './kitchenRoom';
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  KITCHEN: DurableObjectNamespace;
   SESSION_SECRET: string;
   GOOGLE_CLIENT_ID: string;
   /** Email các quản trị viên, cách nhau bằng dấu phẩy */
@@ -265,7 +268,11 @@ async function downloadBackup(id: string, user: UserRow, env: Env): Promise<Resp
 async function wipeAccount(user: UserRow, env: Env) {
   const { results } = await env.DB.prepare('SELECT id FROM backups WHERE user_id = ?').bind(user.id).all<{ id: string }>();
   for (const b of results) await deleteBackup(b.id, env);
-  await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM kitchen_pairings WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM kitchen_devices WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
+  ]);
 }
 
 async function deleteAccount(user: UserRow, env: Env): Promise<Response> {
@@ -361,6 +368,9 @@ async function adminTransfer(req: Request, admin: UserRow, env: Env): Promise<Re
     env.DB.prepare('UPDATE users SET paid_until = ? WHERE id = ?').bind(toPaid, to.id),
     env.DB.prepare('UPDATE users SET paid_until = 0 WHERE id = ?').bind(from.id),
     env.DB.prepare('UPDATE backups SET user_id = ? WHERE user_id = ?').bind(to.id, from.id),
+    // Mã máy làm món ký theo tài khoản cũ nên không dùng tiếp được: gỡ hết, chủ tiệm ghép lại ở tài khoản mới
+    env.DB.prepare('UPDATE kitchen_devices SET revoked_at = ? WHERE user_id = ? AND revoked_at = 0').bind(now, from.id),
+    env.DB.prepare('DELETE FROM kitchen_pairings WHERE user_id = ?').bind(from.id),
     logStmt(env, admin, 'transfer', from, `→ ${to.email}, ${days} ngày, ${count} bản`, now),
   ]);
   await pruneBackups(to.id, env);
@@ -394,6 +404,229 @@ async function adminLog(env: Env): Promise<Response> {
   );
 }
 
+const PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bỏ I, O, 0, 1 như newPayCode
+const PAIR_TTL_MS = 10 * 60 * 1000;
+const MAX_PAIR_CODES = 5;
+const MAX_KITCHEN_DEVICES = 5;
+
+const newPairCode = () =>
+  [...crypto.getRandomValues(new Uint8Array(6))].map((b) => PAIR_ALPHABET[b % PAIR_ALPHABET.length]).join('');
+
+const userActive = (u: Pick<UserRow, 'trial_ends_at' | 'paid_until'>, now: number) =>
+  isActive({ trialEndsAt: u.trial_ends_at, paidUntil: u.paid_until }, now);
+
+async function kitchenPair(req: Request, user: UserRow, env: Env): Promise<Response> {
+  const now = Date.now();
+  if (!userActive(user, now)) throw new HttpError(402, 'Cần gói sao lưu đám mây còn hạn');
+
+  const body = (await req.json().catch(() => ({}))) as { shopName?: unknown };
+  const shopName = typeof body.shopName === 'string' ? body.shopName.trim().slice(0, 100) : '';
+
+  const alive = await env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM kitchen_pairings WHERE user_id = ? AND used_at = 0 AND expires_at > ?',
+  )
+    .bind(user.id, now)
+    .first<{ n: number }>();
+  if ((alive?.n ?? 0) >= MAX_PAIR_CODES) {
+    throw new HttpError(400, 'Đang có quá nhiều mã ghép còn hiệu lực, hãy thử lại sau ít phút');
+  }
+
+  const expiresAt = now + PAIR_TTL_MS;
+  let code = '';
+  for (let attempt = 0; ; attempt++) {
+    code = newPairCode();
+    try {
+      await env.DB.prepare(
+        'INSERT INTO kitchen_pairings (code, user_id, shop_name, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, ?, 0)',
+      )
+        .bind(code, user.id, shopName, now, expiresAt)
+        .run();
+      break;
+    } catch (e) {
+      if (attempt >= 4) throw e;
+    }
+  }
+  return json({ code, expiresAt });
+}
+
+async function kitchenJoin(req: Request, env: Env): Promise<Response> {
+  const body = (await req.json().catch(() => ({}))) as { code?: unknown; name?: unknown };
+  const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (!code) throw new HttpError(400, 'Mã không đúng hoặc đã hết hạn');
+  if (!name || name.length > 30) throw new HttpError(400, 'Tên người làm cần từ 1 đến 30 ký tự');
+
+  const now = Date.now();
+  const pairing = await env.DB.prepare(
+    'SELECT code, user_id, shop_name, expires_at, used_at FROM kitchen_pairings WHERE code = ?',
+  )
+    .bind(code)
+    .first<{ code: string; user_id: string; shop_name: string; expires_at: number; used_at: number }>();
+  if (!pairing || pairing.used_at > 0 || pairing.expires_at <= now) {
+    throw new HttpError(400, 'Mã không đúng hoặc đã hết hạn');
+  }
+
+  const owner = await env.DB.prepare('SELECT id, trial_ends_at, paid_until, locked_at FROM users WHERE id = ?')
+    .bind(pairing.user_id)
+    .first<Pick<UserRow, 'id' | 'trial_ends_at' | 'paid_until' | 'locked_at'>>();
+  if (!owner) throw new HttpError(400, 'Mã không đúng hoặc đã hết hạn');
+  if (owner.locked_at > 0) throw new HttpError(403, LOCKED_MSG);
+  if (!userActive(owner, now)) throw new HttpError(402, 'Cần gói sao lưu đám mây còn hạn');
+
+  const countRow = await env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM kitchen_devices WHERE user_id = ? AND revoked_at = 0',
+  )
+    .bind(pairing.user_id)
+    .first<{ n: number }>();
+  if ((countRow?.n ?? 0) >= MAX_KITCHEN_DEVICES) {
+    throw new HttpError(400, 'Tiệm đã có đủ 5 máy làm món, hãy gỡ bớt máy cũ');
+  }
+
+  const claimed = await env.DB.prepare(
+    'UPDATE kitchen_pairings SET used_at = ? WHERE code = ? AND used_at = 0 AND expires_at > ?',
+  )
+    .bind(now, pairing.code, now)
+    .run();
+  if (!claimed.meta?.changes) {
+    throw new HttpError(400, 'Mã không đúng hoặc đã hết hạn');
+  }
+
+  const deviceId = crypto.randomUUID();
+  await env.DB.prepare(
+    'INSERT INTO kitchen_devices (id, user_id, name, shop_name, created_at, last_seen_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, 0)',
+  )
+    .bind(deviceId, pairing.user_id, name, pairing.shop_name, now, now)
+    .run();
+
+  const token = await signKitchenToken(pairing.user_id, deviceId, env.SESSION_SECRET, now);
+  return json({ token, deviceId, name, shopName: pairing.shop_name });
+}
+
+async function kitchenDevices(user: UserRow, env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    'SELECT id, name, shop_name, created_at, last_seen_at FROM kitchen_devices WHERE user_id = ? AND revoked_at = 0 ORDER BY created_at DESC',
+  )
+    .bind(user.id)
+    .all<{ id: string; name: string; shop_name: string; created_at: number; last_seen_at: number }>();
+  return json(
+    results.map((d) => ({
+      id: d.id,
+      name: d.name,
+      shopName: d.shop_name,
+      createdAt: d.created_at,
+      lastSeenAt: d.last_seen_at,
+    })),
+  );
+}
+
+async function kitchenRemoveDevice(req: Request, user: UserRow, env: Env): Promise<Response> {
+  const body = (await req.json().catch(() => ({}))) as { id?: unknown };
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  if (!id) throw new HttpError(400, 'Thiếu thông tin');
+
+  const now = Date.now();
+  const res = await env.DB.prepare(
+    'UPDATE kitchen_devices SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at = 0',
+  )
+    .bind(now, id, user.id)
+    .run();
+  if (!res.meta?.changes) throw new HttpError(404, 'Không tìm thấy máy làm món');
+
+  if (env.KITCHEN) {
+    try {
+      const stub = env.KITCHEN.get(env.KITCHEN.idFromName(user.id));
+      await stub.fetch(`https://kitchen.internal/kick?device=${encodeURIComponent(id)}`);
+    } catch {
+      // Đã ghi revoked_at vào DB; nếu phòng chưa chạy thì bỏ qua lỗi kick.
+    }
+  }
+  return json({ ok: true });
+}
+
+function wsReject(code: 'auth' | 'expired' | 'locked' | 'revoked', msg: string, hasSbh: boolean): Response {
+  const pair = new WebSocketPair();
+  const client = pair[0];
+  const server = pair[1];
+  server.accept();
+  server.send(JSON.stringify({ t: 'error', code, msg }));
+  server.close(4001, code);
+  return new Response(null, {
+    status: 101,
+    webSocket: client,
+    headers: hasSbh ? { 'Sec-WebSocket-Protocol': 'sbh' } : undefined,
+  });
+}
+
+async function kitchenWs(req: Request, env: Env): Promise<Response> {
+  if ((req.headers.get('upgrade') ?? '').toLowerCase() !== 'websocket') {
+    throw new HttpError(426, 'Cần kết nối WebSocket');
+  }
+
+  const protocols = (req.headers.get('sec-websocket-protocol') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const hasSbh = protocols.includes('sbh');
+  const rawAuth = protocols.find((p) => p.startsWith('m.') || p.startsWith('k.')) ?? '';
+  if (!rawAuth) return wsReject('auth', 'Thiếu mã đăng nhập', hasSbh);
+
+  const now = Date.now();
+  let uid = '';
+  let role: 'main' | 'kitchen' = 'main';
+  let deviceId = '';
+  let name = '';
+
+  if (rawAuth.startsWith('m.')) {
+    const verifiedUid = await verifySession(rawAuth.slice(2), env.SESSION_SECRET, now);
+    if (!verifiedUid) return wsReject('auth', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn', hasSbh);
+    uid = verifiedUid;
+    role = 'main';
+    deviceId = 'main';
+    name = 'Máy bán hàng';
+  } else {
+    const verified = await verifyKitchenToken(rawAuth.slice(2), env.SESSION_SECRET, now);
+    if (!verified) return wsReject('auth', 'Mã máy làm món không hợp lệ', hasSbh);
+    const dev = await env.DB.prepare(
+      'SELECT id, name, revoked_at FROM kitchen_devices WHERE id = ? AND user_id = ?',
+    )
+      .bind(verified.did, verified.uid)
+      .first<{ id: string; name: string; revoked_at: number }>();
+    if (!dev || dev.revoked_at > 0) return wsReject('revoked', 'Máy này đã bị gỡ khỏi tiệm', hasSbh);
+    uid = verified.uid;
+    role = 'kitchen';
+    deviceId = dev.id;
+    name = dev.name;
+  }
+
+  const user = await env.DB.prepare('SELECT id, trial_ends_at, paid_until, locked_at FROM users WHERE id = ?')
+    .bind(uid)
+    .first<Pick<UserRow, 'id' | 'trial_ends_at' | 'paid_until' | 'locked_at'>>();
+  if (!user) return wsReject('auth', 'Tài khoản không tồn tại', hasSbh);
+  if (user.locked_at > 0) return wsReject('locked', LOCKED_MSG, hasSbh);
+  if (!userActive(user, now)) {
+    const msg =
+      role === 'kitchen'
+        ? 'Tiệm đã hết hạn gói đám mây, báo chủ tiệm gia hạn'
+        : 'Gói sao lưu đám mây đã hết hạn';
+    return wsReject('expired', msg, hasSbh);
+  }
+
+  if (role === 'kitchen') {
+    await env.DB.prepare('UPDATE kitchen_devices SET last_seen_at = ? WHERE id = ?').bind(now, deviceId).run();
+  }
+
+  const headers = new Headers(req.headers);
+  for (const key of [...headers.keys()]) {
+    if (key.toLowerCase().startsWith('x-kitchen-')) headers.delete(key);
+  }
+  headers.set('x-kitchen-role', role);
+  headers.set('x-kitchen-device', deviceId);
+  headers.set('x-kitchen-name', encodeURIComponent(name));
+
+  const forwardReq = new Request(req.url, { method: req.method, headers });
+  return env.KITCHEN.get(env.KITCHEN.idFromName(uid)).fetch(forwardReq);
+}
+
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.replace(/\/+$/, '');
   const route = `${req.method} ${path}`;
@@ -416,6 +649,11 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   if (route === 'GET /api/backups') return json(await listBackups(await requireUser(req, env), env));
   if (route === 'POST /api/backups') return uploadBackup(req, await requireUser(req, env), env);
   if (route === 'DELETE /api/account') return deleteAccount(await requireUser(req, env), env);
+  if (route === 'POST /api/kitchen/pair') return kitchenPair(req, await requireUser(req, env), env);
+  if (route === 'POST /api/kitchen/join') return kitchenJoin(req, env);
+  if (route === 'GET /api/kitchen/devices') return kitchenDevices(await requireUser(req, env), env);
+  if (route === 'POST /api/kitchen/devices/remove') return kitchenRemoveDevice(req, await requireUser(req, env), env);
+  if (route === 'GET /api/kitchen/ws') return kitchenWs(req, env);
   if (route === 'GET /api/admin/users') return (await requireAdmin(req, env), adminUsers(url, env));
   if (route === 'POST /api/admin/activate') return adminActivate(req, await requireAdmin(req, env), env);
   if (route === 'POST /api/admin/lock') return adminLock(req, await requireAdmin(req, env), env);

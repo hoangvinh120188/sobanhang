@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { kitchenSend } from '../../cloud/kitchenLink';
+import { useSettings } from '../../db/hooks';
 import { db, type Order, type OrderStatus } from '../../db/schema';
 import { vnd } from '../../domain/money';
 import { cancelOrder, lineTotal, PAYMENT_LABELS } from '../../domain/order';
@@ -97,6 +99,7 @@ export function OrdersPage() {
 }
 
 function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => void }) {
+  const settings = useSettings();
   const order = useLiveQuery(() => db.orders.get(orderId), [orderId]);
   const [printing, setPrinting] = useState<Order | null>(null);
   const navigate = useNavigate();
@@ -115,6 +118,13 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
     if (!ok) return;
     try {
       await cancelOrder(order.id);
+      if (settings.kitchenScreen) {
+        try {
+          kitchenSend({ t: 'cancelOrder', orderId: order.id });
+        } catch {
+          // Bỏ qua lỗi mạng khi gửi lên màn hình bếp
+        }
+      }
       if (useCart.getState().orderId === order.id) useCart.getState().clear();
       toast('Đã huỷ đơn');
     } catch (e) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useWaitingOrders } from '../../db/hooks';
+import { kitchenSend } from '../../cloud/kitchenLink';
+import { useSettings, useWaitingOrders } from '../../db/hooks';
 import type { Order } from '../../db/schema';
 import { markServed, orderNumber } from '../../domain/serving';
 import { toast, toastError } from '../../ui/dialogs';
@@ -18,6 +19,7 @@ function fmtWaiting(from: number, now: number): { text: string; overdue: boolean
 
 /** Màn "Đang làm": liệt kê các số chưa giao để bếp/quầy bấm Đã giao. */
 export function WaitingModal({ onClose }: { onClose: () => void }) {
+  const settings = useSettings();
   const orders = useWaitingOrders();
   const [now, setNow] = useState(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -32,6 +34,13 @@ export function WaitingModal({ onClose }: { onClose: () => void }) {
     setBusyId(o.id);
     try {
       await markServed(o.id);
+      if (settings.kitchenScreen) {
+        try {
+          kitchenSend({ t: 'served', orderId: o.id });
+        } catch {
+          // Bỏ qua lỗi mạng khi gửi lên màn hình bếp
+        }
+      }
       toast(`Đã giao số ${orderNumber(o)}`, 'ok', {
         label: 'Hoàn tác',
         run: async () => {

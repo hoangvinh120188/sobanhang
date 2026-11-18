@@ -15,6 +15,9 @@ import { db, type Settings } from './db/schema';
 import { backfillSampleImages } from './db/seed';
 import { CustomersPage } from './features/customers/CustomersPage';
 import { InventoryPage } from './features/inventory/InventoryPage';
+import { KitchenJoinPage } from './features/kitchen/KitchenJoinPage';
+import { KitchenPage } from './features/kitchen/KitchenPage';
+import { useKitchenDevice } from './features/kitchen/kitchenDevice';
 import { PurchasePage } from './features/inventory/PurchasePage';
 import { InstallPage } from './features/public/InstallPage';
 import { LandingPage } from './features/public/LandingPage';
@@ -35,7 +38,7 @@ import { ShiftPage } from './features/shift/ShiftPage';
 import { DialogHost } from './ui/dialogs';
 import { Shell } from './ui/Layout';
 
-const PUBLIC_PATHS = new Set(['/gioi-thieu', '/huong-dan-cai', '/chinh-sach']);
+const PUBLIC_PATHS = new Set(['/gioi-thieu', '/huong-dan-cai', '/chinh-sach', '/lam-mon/vao']);
 const TOUCH_THROTTLE_MS = 15_000;
 
 /** Thanh báo khi có phiên bản mới đã tải xong, chờ người dùng bấm cập nhật. */
@@ -152,6 +155,7 @@ export function App() {
   // undefined: đang đọc; null: máy mới chưa thiết lập
   const signedIn = useCloud((s) => s.signedIn);
   const pinExists = usePin((s) => s.hasPin);
+  const kitchenDevice = useKitchenDevice((s) => s.device);
   const settings = useLiveQuery(async () => (await db.settings.get('main')) ?? null);
 
   useEffect(() => {
@@ -162,13 +166,14 @@ export function App() {
   if (settings === undefined) return null;
 
   const onboarded = !!settings?.onboarded;
-  const stage = entryStage({ signedIn, hasPin: pinExists, onboarded });
+  const stage = entryStage({ signedIn, hasPin: pinExists, onboarded, kitchen: !!kitchenDevice });
 
   const publicRoutes = (
     <>
       <Route path="gioi-thieu" element={<LandingPage onboarded={onboarded} />} />
       <Route path="huong-dan-cai" element={<InstallPage onboarded={onboarded} />} />
       <Route path="chinh-sach" element={<PolicyPage onboarded={onboarded} />} />
+      <Route path="lam-mon/vao" element={<KitchenJoinPage onboarded={onboarded} />} />
     </>
   );
 
@@ -177,6 +182,12 @@ export function App() {
       <HashRouter>
         {stage === 'app' && settings ? (
           <AuthenticatedApp settings={settings} publicRoutes={publicRoutes} />
+        ) : stage === 'kitchen' ? (
+          <Routes>
+            <Route path="lam-mon/vao" element={<KitchenJoinPage onboarded={onboarded} />} />
+            <Route path="lam-mon" element={<KitchenPage />} />
+            <Route path="*" element={<Navigate to="/lam-mon" replace />} />
+          </Routes>
         ) : stage === 'login' ? (
           <Routes>
             {publicRoutes}

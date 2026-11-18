@@ -57,4 +57,17 @@ thuê bao còn hạn. Lỗi thì im lặng, lần sau thử lại.
 - Mỗi lúc chỉ có tối đa một ca `đang mở`: `openShift` kiểm tra trong transaction, đang có ca mở sẽ báo lỗi `'Đang có ca chưa chốt'`; ca `đã chốt` không chốt lại được (`closeShift` báo lỗi `'Ca này đã chốt'`).
 - Công thức tiền mặt phải có trong khoảng `[openedAt, closedAt hoặc bây giờ]`: `expectedCash = openingCash + cashSales + debtCollected + cashIn - cashOut - cashRefunds` (`cashRefunds`: đơn tiền mặt bán trước ca, huỷ trong ca; chuyển khoản chỉ để xem, không cộng vào két; đơn đã huỷ và bản ghi xoá mềm bỏ qua; thu nợ chỉ tính dòng `amount < 0` không có `orderId`).
 
+## 8. Màn hình làm món — `worker/kitchenRoom.ts` (`applyKitchen`)
+
+```
+new ──claim──▶ doing(máy A) ──done──▶ done ──undo (≤10 phút, máy nào cũng được)──▶ doing(máy bấm)
+new ──done──▶ done                    doing(A) ──unclaim (chỉ A)──▶ new
+new | doing ──cancelOrder──▶ cancelled          new | doing ──served──▶ done (doneBy "Máy bán hàng")
+```
+
+- `add`, `cancelOrder`, `served` chỉ máy bán hàng; `claim`, `unclaim`, `done`, `undo` chỉ máy làm món.
+- Máy B bấm `claim` hoặc `done` phiếu đang do máy A làm thì từ chối; `add` trùng `id` bỏ qua êm, `lines` rỗng từ chối. Phòng giữ tối đa 300 phiếu trong 24 giờ.
+- Hàng chờ máy bán hàng (`sbh.kitchenOutbox` trong localStorage, `src/cloud/kitchenLink.ts`): lưu tin `add`/`cancelOrder`/`served` khi bật `settings.kitchenScreen`; bỏ tin cũ quá 12 giờ, tối đa 200 tin. Có mạng và đang nối `online` thì gửi lần lượt, bỏ khỏi hàng chờ ngay khi `ws.send` không lỗi; phòng trả `rejected` thì `console.warn`, không gửi lại.
+- Khi mọi phiếu (trừ `cancelled`) của một đơn sang `done` (`ordersToServe` trong `src/domain/kitchenFeed.ts`), máy bán hàng tự chuyển đơn `serving: 'waiting'` sang `done` (`markServed`).
+
 ## Còn để ngỏ

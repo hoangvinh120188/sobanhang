@@ -101,6 +101,7 @@ export const useCloud = create<CloudState>(() => ({
 }));
 
 export const hasSession = () => !!store.get(TOKEN_KEY);
+export const getSessionToken = () => store.get(TOKEN_KEY);
 
 export function markCloudBackup(at: number) {
   store.set(LAST_KEY, String(at));
@@ -222,3 +223,24 @@ export const adminLog = () => getJson<AdminLogRow[]>('/admin/log');
 
 export const adminActivate =(userId: string, plan: 'month' | 'year') =>
   getJson<Me>('/admin/activate', { method: 'POST', body: JSON.stringify({ userId, plan }) });
+
+export interface KitchenDevice {
+  id: string;
+  name: string;
+  shopName: string;
+  createdAt: number;
+  lastSeenAt: number;
+}
+
+export interface KitchenPairing {
+  code: string;
+  expiresAt: number;
+}
+
+export const kitchenPair = (shopName: string) =>
+  postJson<KitchenPairing>('/kitchen/pair', { shopName });
+
+export const listKitchenDevices = () => getJson<KitchenDevice[]>('/kitchen/devices');
+
+export const removeKitchenDevice = (id: string) =>
+  postJson<{ ok: boolean }>('/kitchen/devices/remove', { id });

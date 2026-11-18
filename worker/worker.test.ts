@@ -1,8 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { signSession, verifySession } from './auth';
+
+vi.mock('cloudflare:workers', () => ({
+  DurableObject: class {
+    protected ctx: unknown;
+    protected env: unknown;
+    constructor(ctx: unknown, env: unknown) {
+      this.ctx = ctx;
+      this.env = env;
+    }
+  },
+}));
+
+import { signKitchenToken, signSession, verifyKitchenToken, verifySession } from './auth';
 import worker, { type Env } from './index';
+import { applyKitchen, KitchenRoom, type KitchenActor, type KitchenTicket } from './kitchenRoom';
 import { addMonths, extend, isActive, newPayCode, trialEnd } from './sub';
 
 const DAY = 24 * 3600 * 1000;
@@ -65,7 +78,12 @@ beforeAll(async () => {
     PRICE_YEAR: '199000',
     TRIAL_DAYS: '30',
   };
-  for (const file of ['migrations/0001_init.sql', 'migrations/0002_encrypted.sql', 'migrations/0003_admin.sql']) {
+  for (const file of [
+    'migrations/0001_init.sql',
+    'migrations/0002_encrypted.sql',
+    'migrations/0003_admin.sql',
+    'migrations/0004_kitchen.sql',
+  ]) {
     const sql = readFileSync(file, 'utf8')
       .split('\n')
       .filter((l) => !l.trim().startsWith('--'))
@@ -407,5 +425,767 @@ describe('API', () => {
     expect(lockedRes.status).toBe(403);
     const lockedBody = (await lockedRes.json()) as { error?: string; token?: string };
     expect(lockedBody.token).toBeUndefined();
+  });
+});
+
+describe('mã máy làm món', () => {
+  it('ký/kiểm đúng, hết hạn trả null, không dùng lẫn với phiên đăng nhập', async () => {
+    const now = 1_700_000_000_000;
+    const kToken = await signKitchenToken('user-k1', 'dev-1', SECRET, now);
+    expect(await verifyKitchenToken(kToken, SECRET, now)).toEqual({ uid: 'user-k1', did: 'dev-1' });
+    expect(await verifyKitchenToken(kToken, SECRET, now + 365 * DAY)).toEqual({ uid: 'user-k1', did: 'dev-1' });
+    expect(await verifyKitchenToken(kToken, SECRET, now + 365 * DAY + 1)).toBeNull();
+    expect(await verifyKitchenToken(kToken, 'another-secret-0123456789', now)).toBeNull();
+
+    const mid = kToken.length - 10;
+    const tampered = kToken.slice(0, mid) + (kToken[mid] === 'A' ? 'B' : 'A') + kToken.slice(mid + 1);
+    expect(await verifyKitchenToken(tampered, SECRET, now)).toBeNull();
+    await expect(signKitchenToken('u', 'd', '')).rejects.toThrow();
+    expect(await verifyKitchenToken(kToken, '')).toBeNull();
+
+    // Không dùng lẫn giữa mã máy làm món và phiên đăng nhập
+    const sToken = await signSession('user-k1', SECRET, now);
+    expect(await verifySession(kToken, SECRET, now)).toBeNull();
+    expect(await verifyKitchenToken(sToken, SECRET, now)).toBeNull();
+
+    // Gọi API sao lưu hoặc quản lý bếp bằng mã máy làm món đều bị từ chối 401
+    expect((await call('/api/backups', { token: kToken })).status).toBe(401);
+    expect((await call('/api/kitchen/devices', { token: kToken })).status).toBe(401);
+  });
+});
+
+describe('applyKitchen', () => {
+  const main: KitchenActor = { role: 'main', deviceId: 'main', name: 'Máy bán hàng' };
+  const kitchenA: KitchenActor = { role: 'kitchen', deviceId: 'dev-a', name: 'Tuấn' };
+  const kitchenB: KitchenActor = { role: 'kitchen', deviceId: 'dev-b', name: 'Lan' };
+  const now = 1_700_000_000_000;
+  const MIN = 60 * 1000;
+
+  const sampleTicket = (id: string, orderId = `ord-${id}`, createdAt = now) => ({
+    id,
+    orderId,
+    code: `1811-${id}`,
+    label: 'Bàn 3',
+    lines: [{ name: 'Bánh mì thịt', qty: 2, modifiers: ['Ít ớt'], note: 'Nướng giòn' }],
+    createdAt,
+  });
+
+  it('add thành công, không sửa mảng gốc, trùng id thì bỏ qua, sai quyền thì lỗi', () => {
+    const initial: KitchenTicket[] = [];
+    const res1 = applyKitchen(initial, { t: 'add', ticket: sampleTicket('t1') }, main, now);
+    expect(res1.error).toBeUndefined();
+    expect(res1.tickets).toHaveLength(1);
+    expect(res1.tickets[0]).toMatchObject({ id: 't1', status: 'new' });
+    expect(res1.changed).toHaveLength(1);
+    expect(initial).toHaveLength(0);
+
+    // Gửi kèm status giả từ client vẫn luôn tạo status 'new'
+    const spoof = { ...sampleTicket('t1b'), status: 'done', doneBy: 'Hacker' };
+    const resSpoof = applyKitchen(res1.tickets, { t: 'add', ticket: spoof }, main, now);
+    expect(resSpoof.tickets[1].status).toBe('new');
+    expect(resSpoof.tickets[1].doneBy).toBeUndefined();
+
+    // Trùng id → bỏ qua, không lỗi
+    const resDup = applyKitchen(res1.tickets, { t: 'add', ticket: sampleTicket('t1') }, main, now);
+    expect(resDup.error).toBeUndefined();
+    expect(resDup.tickets).toHaveLength(1);
+    expect(resDup.changed).toEqual([]);
+
+    // Máy làm món không được add / cancelOrder / served
+    expect(applyKitchen([], { t: 'add', ticket: sampleTicket('t2') }, kitchenA, now).error).toBeTruthy();
+    expect(applyKitchen(res1.tickets, { t: 'cancelOrder', orderId: 'ord-t1' }, kitchenA, now).error).toBeTruthy();
+    expect(applyKitchen(res1.tickets, { t: 'served', orderId: 'ord-t1' }, kitchenA, now).error).toBeTruthy();
+  });
+
+  it('claim, unclaim, done, undo đúng và sai máy, undo quá 10 phút', () => {
+    const added = applyKitchen([], { t: 'add', ticket: sampleTicket('t1') }, main, now).tickets;
+
+    // Máy bán hàng không được claim / unclaim / done / undo
+    for (const t of ['claim', 'unclaim', 'done', 'undo']) {
+      expect(applyKitchen(added, { t, id: 't1' }, main, now).error).toBeTruthy();
+    }
+
+    // A claim
+    const claimed = applyKitchen(added, { t: 'claim', id: 't1' }, kitchenA, now + 1000);
+    expect(claimed.error).toBeUndefined();
+    expect(claimed.tickets[0]).toMatchObject({ status: 'doing', doingById: 'dev-a', doingBy: 'Tuấn' });
+
+    // B claim / done / unclaim phiếu đang do A làm → từ chối, báo "Tuấn đang làm"
+    const bClaim = applyKitchen(claimed.tickets, { t: 'claim', id: 't1' }, kitchenB, now + 2000);
+    expect(bClaim.error).toContain('Tuấn đang làm');
+    const bDone = applyKitchen(claimed.tickets, { t: 'done', id: 't1' }, kitchenB, now + 2000);
+    expect(bDone.error).toContain('Tuấn đang làm');
+    const bUnclaim = applyKitchen(claimed.tickets, { t: 'unclaim', id: 't1' }, kitchenB, now + 2000);
+    expect(bUnclaim.error).toContain('Tuấn đang làm');
+
+    // A unclaim → về new, xoá doing*
+    const unclaimed = applyKitchen(claimed.tickets, { t: 'unclaim', id: 't1' }, kitchenA, now + 3000);
+    expect(unclaimed.error).toBeUndefined();
+    expect(unclaimed.tickets[0].status).toBe('new');
+    expect(unclaimed.tickets[0].doingById).toBeUndefined();
+    expect(unclaimed.tickets[0].doingBy).toBeUndefined();
+
+    // Không unclaim được phiếu đang new
+    expect(applyKitchen(unclaimed.tickets, { t: 'unclaim', id: 't1' }, kitchenA, now + 3500).error).toBeTruthy();
+
+    // new → done trực tiếp (máy B làm xong luôn)
+    const doneAt = now + 4000;
+    const directDone = applyKitchen(unclaimed.tickets, { t: 'done', id: 't1' }, kitchenB, doneAt);
+    expect(directDone.error).toBeUndefined();
+    expect(directDone.tickets[0]).toMatchObject({ status: 'done', doneAt, doneBy: 'Lan' });
+
+    // Không claim/done được phiếu đã done
+    expect(applyKitchen(directDone.tickets, { t: 'claim', id: 't1' }, kitchenA, doneAt + 1000).error).toBeTruthy();
+    expect(applyKitchen(directDone.tickets, { t: 'done', id: 't1' }, kitchenA, doneAt + 1000).error).toBeTruthy();
+
+    // Quá 10 phút không undo được
+    expect(applyKitchen(directDone.tickets, { t: 'undo', id: 't1' }, kitchenA, doneAt + 10 * MIN + 1).error).toBeTruthy();
+
+    // Trong 10 phút (kể cả đúng 10 phút), máy nào undo cũng được → doing(máy bấm)
+    const undone = applyKitchen(directDone.tickets, { t: 'undo', id: 't1' }, kitchenA, doneAt + 10 * MIN);
+    expect(undone.error).toBeUndefined();
+    expect(undone.tickets[0].status).toBe('doing');
+    expect(undone.tickets[0].doingById).toBe('dev-a');
+    expect(undone.tickets[0].doingBy).toBe('Tuấn');
+    expect(undone.tickets[0].doneAt).toBeUndefined();
+    expect(undone.tickets[0].doneBy).toBeUndefined();
+
+    // doing(A) → done(A)
+    const doneByA = applyKitchen(undone.tickets, { t: 'done', id: 't1' }, kitchenA, doneAt + 11 * MIN);
+    expect(doneByA.error).toBeUndefined();
+    expect(doneByA.tickets[0]).toMatchObject({ status: 'done', doneBy: 'Tuấn' });
+  });
+
+  it('cancelOrder và served tác động đúng lên phiếu new | doing của cùng orderId', () => {
+    let tickets: KitchenTicket[] = [];
+    tickets = applyKitchen(tickets, { t: 'add', ticket: sampleTicket('a1', 'ord-1') }, main, now).tickets;
+    tickets = applyKitchen(tickets, { t: 'add', ticket: sampleTicket('a2', 'ord-1') }, main, now).tickets;
+    tickets = applyKitchen(tickets, { t: 'add', ticket: sampleTicket('a3', 'ord-1') }, main, now).tickets;
+    tickets = applyKitchen(tickets, { t: 'add', ticket: sampleTicket('b1', 'ord-2') }, main, now).tickets;
+
+    tickets = applyKitchen(tickets, { t: 'claim', id: 'a2' }, kitchenA, now + 1000).tickets;
+    tickets = applyKitchen(tickets, { t: 'done', id: 'a3' }, kitchenB, now + 2000).tickets;
+
+    const cancelled = applyKitchen(tickets, { t: 'cancelOrder', orderId: 'ord-1' }, main, now + 3000);
+    expect(cancelled.error).toBeUndefined();
+    expect(cancelled.changed?.map((x) => x.id)).toEqual(['a1', 'a2']);
+    expect(cancelled.tickets.find((x) => x.id === 'a1')?.status).toBe('cancelled');
+    expect(cancelled.tickets.find((x) => x.id === 'a2')?.status).toBe('cancelled');
+    expect(cancelled.tickets.find((x) => x.id === 'a2')?.doingById).toBeUndefined();
+    expect(cancelled.tickets.find((x) => x.id === 'a3')?.status).toBe('done');
+    expect(cancelled.tickets.find((x) => x.id === 'b1')?.status).toBe('new');
+
+    // Không claim/done được phiếu cancelled
+    expect(applyKitchen(cancelled.tickets, { t: 'claim', id: 'a1' }, kitchenA, now + 4000).error).toBeTruthy();
+    expect(applyKitchen(cancelled.tickets, { t: 'done', id: 'a1' }, kitchenA, now + 4000).error).toBeTruthy();
+
+    // served chuyển new | doing của ord-2 thành done với doneBy "Máy bán hàng"
+    const claimedB1 = applyKitchen(cancelled.tickets, { t: 'claim', id: 'b1' }, kitchenA, now + 4000).tickets;
+    const served = applyKitchen(claimedB1, { t: 'served', orderId: 'ord-2' }, main, now + 5000);
+    expect(served.error).toBeUndefined();
+    expect(served.changed).toHaveLength(1);
+    expect(served.tickets.find((x) => x.id === 'b1')).toMatchObject({
+      status: 'done',
+      doneAt: now + 5000,
+      doneBy: 'Máy bán hàng',
+    });
+  });
+
+  it('bỏ phiếu > 24 giờ, giữ tối đa 300 phiếu (bỏ cũ nhất), cắt chuỗi 200 ký tự, từ chối tin sai dạng', () => {
+    const old: KitchenTicket = { ...sampleTicket('old', 'ord-old', now - DAY - 1), status: 'new' };
+    const edge: KitchenTicket = { ...sampleTicket('edge', 'ord-edge', now - DAY), status: 'new' };
+    const afterPrune = applyKitchen([old, edge], { t: 'add', ticket: sampleTicket('fresh', 'ord-f', now) }, main, now);
+    expect(afterPrune.tickets.map((x) => x.id)).toEqual(['edge', 'fresh']);
+
+    // Giới hạn 300 phiếu
+    let many: KitchenTicket[] = [];
+    for (let i = 0; i < 300; i++) {
+      many.push({ ...sampleTicket(`p-${i}`, `o-${i}`, now + i), status: 'new' });
+    }
+    const added301 = applyKitchen(many, { t: 'add', ticket: sampleTicket('p-300', 'o-300', now + 300) }, main, now + 300);
+    expect(added301.tickets).toHaveLength(300);
+    expect(added301.tickets[0].id).toBe('p-1');
+    expect(added301.tickets[299].id).toBe('p-300');
+
+    // Cắt chuỗi > 200 ký tự và cho phép qty âm (huỷ bớt)
+    const longStr = 'a'.repeat(250);
+    const clamped = applyKitchen(
+      [],
+      {
+        t: 'add',
+        ticket: {
+          id: 'clamp-1',
+          orderId: 'o-clamp',
+          code: longStr,
+          label: longStr,
+          createdAt: now,
+          lines: [{ name: longStr, qty: -2, modifiers: [longStr], note: longStr }],
+        },
+      },
+      main,
+      now,
+    );
+    expect(clamped.error).toBeUndefined();
+    const ct = clamped.tickets[0];
+    expect(ct.code).toHaveLength(200);
+    expect(ct.label).toHaveLength(200);
+    expect(ct.lines[0].name).toHaveLength(200);
+    expect(ct.lines[0].qty).toBe(-2);
+    expect(ct.lines[0].modifiers[0]).toHaveLength(200);
+    expect(ct.lines[0].note).toHaveLength(200);
+
+    // Tin sai dạng → error
+    const badMsgs: unknown[] = [
+      null,
+      [],
+      'str',
+      {},
+      { t: 'unknown' },
+      { t: 'claim' },
+      { t: 'claim', id: '' },
+      { t: 'cancelOrder', orderId: 123 },
+      { t: 'add', ticket: { ...sampleTicket('bad1'), lines: [] } },
+      {
+        t: 'add',
+        ticket: {
+          ...sampleTicket('bad2'),
+          lines: Array.from({ length: 51 }, (_, i) => ({ name: `Món ${i}`, qty: 1, modifiers: [] })),
+        },
+      },
+      {
+        t: 'add',
+        ticket: { ...sampleTicket('bad3'), lines: [{ name: 'Trà', qty: 0, modifiers: [] }] },
+      },
+      {
+        t: 'add',
+        ticket: { ...sampleTicket('bad4'), lines: [{ name: 'Trà', qty: 1.5, modifiers: [] }] },
+      },
+      {
+        t: 'add',
+        ticket: { ...sampleTicket('bad5'), lines: [{ name: '   ', qty: 1, modifiers: [] }] },
+      },
+      {
+        t: 'add',
+        ticket: { ...sampleTicket('bad6'), lines: [{ name: 'Trà', qty: 1, modifiers: [123] }] },
+      },
+    ];
+    for (const m of badMsgs) {
+      expect(applyKitchen([], m, main, now).error).toBeTruthy();
+    }
+  });
+});
+
+interface FakeWebSocket {
+  accepted: boolean;
+  sent: string[];
+  closed: { code?: number; reason?: string } | null;
+  attachment: unknown;
+  accept(): void;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  serializeAttachment(v: unknown): void;
+  deserializeAttachment(): unknown;
+}
+
+function makeFakeSocket(): FakeWebSocket {
+  return {
+    accepted: false,
+    sent: [],
+    closed: null,
+    attachment: null,
+    accept() {
+      this.accepted = true;
+    },
+    send(data: string) {
+      this.sent.push(data);
+    },
+    close(code?: number, reason?: string) {
+      if (!this.closed) this.closed = { code, reason };
+    },
+    serializeAttachment(v: unknown) {
+      this.attachment = v;
+    },
+    deserializeAttachment() {
+      return this.attachment;
+    },
+  };
+}
+
+async function withFakeWsRuntime<T>(fn: (createdPairs: [FakeWebSocket, FakeWebSocket][]) => Promise<T>): Promise<T> {
+  const OrigResponse = globalThis.Response;
+  const OrigPair = (globalThis as { WebSocketPair?: unknown }).WebSocketPair;
+  const createdPairs: [FakeWebSocket, FakeWebSocket][] = [];
+
+  class FakePair {
+    0: FakeWebSocket;
+    1: FakeWebSocket;
+    constructor() {
+      this[0] = makeFakeSocket();
+      this[1] = makeFakeSocket();
+      createdPairs.push([this[0], this[1]]);
+    }
+  }
+  class FakeResponse {
+    status = 200;
+    webSocket: unknown = null;
+    headers = new Headers();
+    constructor(body?: BodyInit | null, init?: ResponseInit) {
+      if (init?.status === 101) {
+        this.status = 101;
+        this.webSocket = (init as { webSocket?: unknown }).webSocket ?? null;
+        this.headers = new Headers(init.headers);
+        return;
+      }
+      return new OrigResponse(body, init) as unknown as FakeResponse;
+    }
+  }
+
+  vi.stubGlobal('WebSocketPair', FakePair);
+  vi.stubGlobal('Response', FakeResponse);
+  try {
+    return await fn(createdPairs);
+  } finally {
+    vi.stubGlobal('Response', OrigResponse);
+    if (OrigPair === undefined) {
+      delete (globalThis as { WebSocketPair?: unknown }).WebSocketPair;
+    } else {
+      vi.stubGlobal('WebSocketPair', OrigPair);
+    }
+  }
+}
+
+describe('KitchenRoom', () => {
+  it('nâng cấp WS gửi state, broadcast ticket cho mọi socket, lỗi chỉ gửi lại máy gửi, /kick đóng 4001', async () => {
+    await withFakeWsRuntime(async (pairs) => {
+      const store = new Map<string, unknown>();
+      const sockets: FakeWebSocket[] = [];
+      const ctx = {
+        storage: {
+          get: async (k: string) => store.get(k),
+          put: async (k: string, v: unknown) => {
+            store.set(k, v);
+          },
+        },
+        blockConcurrencyWhile: async (cb: () => Promise<void>) => cb(),
+        acceptWebSocket: (ws: FakeWebSocket) => sockets.push(ws),
+        getWebSockets: () => sockets.filter((s) => s.closed === null),
+      };
+
+      const room = new KitchenRoom(ctx as unknown as DurableObjectState, {});
+      const connect = (role: string, device: string, name: string) =>
+        room.fetch(
+          new Request('https://kitchen.internal/ws', {
+            headers: {
+              upgrade: 'websocket',
+              'sec-websocket-protocol': 'sbh',
+              'x-kitchen-role': role,
+              'x-kitchen-device': device,
+              'x-kitchen-name': encodeURIComponent(name),
+            },
+          }),
+        );
+
+      const resMain = await connect('main', 'main', 'Máy bán hàng');
+      expect(resMain.status).toBe(101);
+      expect(resMain.headers.get('Sec-WebSocket-Protocol')).toBe('sbh');
+      const mainServer = pairs[0][1];
+      expect(JSON.parse(mainServer.sent[0])).toMatchObject({ t: 'state', tickets: [] });
+
+      const resKit = await connect('kitchen', 'dev-1', 'Bếp 1');
+      expect(resKit.status).toBe(101);
+      const kitServer = pairs[1][1];
+
+      // Không phải Upgrade → 426
+      expect((await room.fetch(new Request('https://kitchen.internal/ws'))).status).toBe(426);
+
+      // Máy bán hàng gửi phiếu hợp lệ → lưu storage và broadcast cho cả 2 socket
+      await room.webSocketMessage(
+        mainServer as unknown as WebSocket,
+        JSON.stringify({
+          t: 'add',
+          ticket: {
+            id: 'k-t1',
+            orderId: 'o1',
+            code: '01',
+            label: 'Số 1',
+            lines: [{ name: 'Cà phê đá', qty: 1, modifiers: [] }],
+            createdAt: Date.now(),
+          },
+        }),
+      );
+      expect(store.get('tickets')).toHaveLength(1);
+      expect(JSON.parse(mainServer.sent[1])).toMatchObject({ t: 'ticket', ticket: { id: 'k-t1', status: 'new' } });
+      expect(JSON.parse(kitServer.sent[1])).toMatchObject({ t: 'ticket', ticket: { id: 'k-t1', status: 'new' } });
+
+      // Tin JSON lỗi chỉ gửi lại socket vừa gửi
+      await room.webSocketMessage(kitServer as unknown as WebSocket, '{bad-json');
+      expect(JSON.parse(kitServer.sent[2]).t).toBe('error');
+      expect(mainServer.sent).toHaveLength(2);
+
+      // /kick?device=dev-1 → đóng đúng socket dev-1 với 4001 revoked
+      const kickRes = await room.fetch(new Request('https://kitchen.internal/kick?device=dev-1'));
+      expect(kickRes.status).toBe(200);
+      expect(kitServer.closed).toEqual({ code: 4001, reason: 'revoked' });
+      expect(mainServer.closed).toBeNull();
+
+      await expect(room.webSocketClose(mainServer as unknown as WebSocket)).resolves.toBeUndefined();
+      await expect(room.webSocketError(mainServer as unknown as WebSocket)).resolves.toBeUndefined();
+    });
+  });
+});
+
+describe('API màn hình làm món', () => {
+  const makeFakeKitchenEnv = () => {
+    const forwarded: { id: string; req: Request }[] = [];
+    const fakeKitchen = {
+      idFromName: (name: string) => name as unknown as DurableObjectId,
+      get: (id: DurableObjectId) => ({
+        fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+          const req = input instanceof Request ? input : new Request(input, init);
+          forwarded.push({ id: String(id), req });
+          return new Response('ok', { status: 200 });
+        },
+      }),
+    } as unknown as DurableObjectNamespace;
+    return { testEnv: { ...env, KITCHEN: fakeKitchen }, forwarded };
+  };
+
+  it('ghép máy, giới hạn 5 mã / 5 máy, danh sách chỉ thấy máy mình, gỡ máy khác 404', async () => {
+    const { testEnv, forwarded } = makeFakeKitchenEnv();
+    const callWithEnv = (path: string, init: RequestInit & { token?: string } = {}) =>
+      worker.fetch(
+        new Request(`https://app.test${path}`, {
+          ...init,
+          headers: { ...(init.headers as Record<string, string>), ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
+        }),
+        testEnv,
+      );
+
+    // Chưa đăng nhập → 401
+    expect((await callWithEnv('/api/kitchen/pair', { method: 'POST', body: '{}' })).status).toBe(401);
+
+    // Hết hạn gói → 402
+    const expiredUser = await login({ sub: 'k-exp', email: 'kexp@example.com' });
+    await env.DB.prepare('UPDATE users SET trial_ends_at = ? WHERE id = ?').bind(Date.now() - DAY, 'k-exp').run();
+    const pairExp = await callWithEnv('/api/kitchen/pair', {
+      method: 'POST',
+      token: expiredUser.token,
+      body: JSON.stringify({ shopName: 'Quán Hết Hạn' }),
+    });
+    expect(pairExp.status).toBe(402);
+
+    // Chủ tiệm hợp lệ tạo mã
+    const shopA = await login({ sub: 'k-shop-a', email: 'shopa@example.com' });
+    const shopB = await login({ sub: 'k-shop-b', email: 'shopb@example.com' });
+
+    const pairRes = await callWithEnv('/api/kitchen/pair', {
+      method: 'POST',
+      token: shopA.token,
+      body: JSON.stringify({ shopName: 'Tiệm Bánh Mì A' }),
+    });
+    expect(pairRes.status).toBe(200);
+    const pair1 = (await pairRes.json()) as { code: string; expiresAt: number };
+    expect(pair1.code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+    expect(pair1.expiresAt).toBeGreaterThan(Date.now() + 9 * 60 * 1000);
+
+    // Join với tên rỗng hoặc quá 30 ký tự → 400
+    expect(
+      (await callWithEnv('/api/kitchen/join', { method: 'POST', body: JSON.stringify({ code: pair1.code, name: '   ' }) })).status,
+    ).toBe(400);
+    expect(
+      (
+        await callWithEnv('/api/kitchen/join', {
+          method: 'POST',
+          body: JSON.stringify({ code: pair1.code, name: 'a'.repeat(31) }),
+        })
+      ).status,
+    ).toBe(400);
+
+    // Join đúng → có token, tên được cắt khoảng trắng
+    const join1 = await callWithEnv('/api/kitchen/join', {
+      method: 'POST',
+      body: JSON.stringify({ code: pair1.code, name: '  Tuấn Bếp  ' }),
+    });
+    expect(join1.status).toBe(200);
+    const joined1 = (await join1.json()) as { token: string; deviceId: string; name: string; shopName: string };
+    expect(joined1.name).toBe('Tuấn Bếp');
+    expect(joined1.shopName).toBe('Tiệm Bánh Mì A');
+    expect(await verifyKitchenToken(joined1.token, SECRET)).toEqual({ uid: 'k-shop-a', did: joined1.deviceId });
+
+    // Join lần 2 cùng mã → 400
+    const joinAgain = await callWithEnv('/api/kitchen/join', {
+      method: 'POST',
+      body: JSON.stringify({ code: pair1.code, name: 'Lan' }),
+    });
+    expect(joinAgain.status).toBe(400);
+
+    // Mã quá 10 phút → 400
+    const pairExpired = (await (
+      await callWithEnv('/api/kitchen/pair', {
+        method: 'POST',
+        token: shopA.token,
+        body: JSON.stringify({ shopName: 'Tiệm Bánh Mì A' }),
+      })
+    ).json()) as { code: string };
+    await env.DB.prepare('UPDATE kitchen_pairings SET expires_at = ? WHERE code = ?')
+      .bind(Date.now() - 1000, pairExpired.code)
+      .run();
+    expect(
+      (
+        await callWithEnv('/api/kitchen/join', {
+          method: 'POST',
+          body: JSON.stringify({ code: pairExpired.code, name: 'Hết Hạn' }),
+        })
+      ).status,
+    ).toBe(400);
+
+    // Giới hạn tối đa 5 mã còn sống cho mỗi tiệm
+    const liveCodes: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = await callWithEnv('/api/kitchen/pair', {
+        method: 'POST',
+        token: shopA.token,
+        body: JSON.stringify({ shopName: 'Tiệm Bánh Mì A' }),
+      });
+      expect(r.status).toBe(200);
+      liveCodes.push(((await r.json()) as { code: string }).code);
+    }
+    expect(
+      (
+        await callWithEnv('/api/kitchen/pair', {
+          method: 'POST',
+          token: shopA.token,
+          body: JSON.stringify({ shopName: 'Tiệm Bánh Mì A' }),
+        })
+      ).status,
+    ).toBe(400);
+
+    // Ghép thêm 4 máy nữa (tổng 5 máy), máy thứ 6 → 400
+    for (let i = 0; i < 4; i++) {
+      const jr = await callWithEnv('/api/kitchen/join', {
+        method: 'POST',
+        body: JSON.stringify({ code: liveCodes[i], name: `Máy ${i + 2}` }),
+      });
+      expect(jr.status).toBe(200);
+    }
+    const sixth = await callWithEnv('/api/kitchen/join', {
+      method: 'POST',
+      body: JSON.stringify({ code: liveCodes[4], name: 'Máy 6' }),
+    });
+    expect(sixth.status).toBe(400);
+
+    // Devices chỉ thấy máy của mình
+    const devsA = (await (await callWithEnv('/api/kitchen/devices', { token: shopA.token })).json()) as { id: string }[];
+    const devsB = (await (await callWithEnv('/api/kitchen/devices', { token: shopB.token })).json()) as { id: string }[];
+    expect(devsA).toHaveLength(5);
+    expect(devsB).toHaveLength(0);
+
+    // Shop B gỡ máy của Shop A → 404
+    expect(
+      (
+        await callWithEnv('/api/kitchen/devices/remove', {
+          method: 'POST',
+          token: shopB.token,
+          body: JSON.stringify({ id: joined1.deviceId }),
+        })
+      ).status,
+    ).toBe(404);
+
+    // Shop A tự gỡ máy 1 → 200, gọi /kick?device=... lên KITCHEN
+    const remRes = await callWithEnv('/api/kitchen/devices/remove', {
+      method: 'POST',
+      token: shopA.token,
+      body: JSON.stringify({ id: joined1.deviceId }),
+    });
+    expect(remRes.status).toBe(200);
+    expect(forwarded.some((f) => f.id === 'k-shop-a' && f.req.url.includes(`/kick?device=${joined1.deviceId}`))).toBe(
+      true,
+    );
+    const devsAAfter = (await (await callWithEnv('/api/kitchen/devices', { token: shopA.token })).json()) as {
+      id: string;
+    }[];
+    expect(devsAAfter).toHaveLength(4);
+
+    // Gỡ 1 máy xong thì ghép lại máy thứ 5 (dùng liveCodes[4]) thành công
+    expect(
+      (
+        await callWithEnv('/api/kitchen/join', {
+          method: 'POST',
+          body: JSON.stringify({ code: liveCodes[4], name: 'Máy thay thế' }),
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it('/api/kitchen/ws kiểm Upgrade 426, header nội bộ, bỏ qua x-kitchen-* giả, mã sai không gọi stub', async () => {
+    const { testEnv, forwarded } = makeFakeKitchenEnv();
+    const callWs = (headers: Record<string, string>) =>
+      worker.fetch(new Request('https://app.test/api/kitchen/ws', { headers }), testEnv);
+
+    // Không có Upgrade → 426
+    expect((await callWs({})).status).toBe(426);
+    expect(forwarded).toHaveLength(0);
+
+    const shop = await login({ sub: 'ws-shop-1', email: 'wsshop@example.com' });
+    const pair = (await (
+      await worker.fetch(
+        new Request('https://app.test/api/kitchen/pair', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${shop.token}` },
+          body: JSON.stringify({ shopName: 'Quán Cafe' }),
+        }),
+        testEnv,
+      )
+    ).json()) as { code: string };
+    const joined = (await (
+      await worker.fetch(
+        new Request('https://app.test/api/kitchen/join', {
+          method: 'POST',
+          body: JSON.stringify({ code: pair.code, name: 'Hùng Pha Chế' }),
+        }),
+        testEnv,
+      )
+    ).json()) as { token: string; deviceId: string };
+
+    // 1. Máy bán hàng hợp lệ + cố tình giả mạo header x-kitchen-* từ ngoài
+    const resMain = await callWs({
+      upgrade: 'websocket',
+      'sec-websocket-protocol': `sbh, m.${shop.token}`,
+      'x-kitchen-role': 'kitchen',
+      'x-kitchen-device': 'fake-dev',
+      'x-kitchen-name': 'Fake',
+      'x-kitchen-evil': '1',
+    });
+    expect(resMain.status).toBe(200);
+    expect(forwarded).toHaveLength(1);
+    expect(forwarded[0].id).toBe('ws-shop-1');
+    expect(forwarded[0].req.headers.get('x-kitchen-role')).toBe('main');
+    expect(forwarded[0].req.headers.get('x-kitchen-device')).toBe('main');
+    expect(decodeURIComponent(forwarded[0].req.headers.get('x-kitchen-name') ?? '')).toBe('Máy bán hàng');
+    expect(forwarded[0].req.headers.get('x-kitchen-evil')).toBeNull();
+
+    // 2. Máy làm món hợp lệ → cập nhật last_seen_at và chuyển tiếp đúng header
+    await env.DB.prepare('UPDATE kitchen_devices SET last_seen_at = 0 WHERE id = ?').bind(joined.deviceId).run();
+    const resKit = await callWs({
+      upgrade: 'websocket',
+      'sec-websocket-protocol': `sbh, k.${joined.token}`,
+    });
+    expect(resKit.status).toBe(200);
+    expect(forwarded).toHaveLength(2);
+    expect(forwarded[1].req.headers.get('x-kitchen-role')).toBe('kitchen');
+    expect(forwarded[1].req.headers.get('x-kitchen-device')).toBe(joined.deviceId);
+    expect(decodeURIComponent(forwarded[1].req.headers.get('x-kitchen-name') ?? '')).toBe('Hùng Pha Chế');
+    const seenRow = await env.DB.prepare('SELECT last_seen_at FROM kitchen_devices WHERE id = ?')
+      .bind(joined.deviceId)
+      .first<{ last_seen_at: number }>();
+    expect(seenRow!.last_seen_at).toBeGreaterThan(0);
+
+    // 3. Các trường hợp mã sai / hết hạn / bị khoá / bị gỡ → trả 101 error + 4001, KHÔNG gọi stub
+    await withFakeWsRuntime(async (pairs) => {
+      const checkReject = async (protocol: string, expectedCode: string) => {
+        const beforeStubCalls = forwarded.length;
+        const beforePairs = pairs.length;
+        const res = await callWs({ upgrade: 'websocket', 'sec-websocket-protocol': protocol });
+        expect(res.status).toBe(101);
+        expect(forwarded).toHaveLength(beforeStubCalls);
+        const serverWs = pairs[beforePairs][1];
+        expect(serverWs.accepted).toBe(true);
+        expect(JSON.parse(serverWs.sent[0])).toMatchObject({ t: 'error', code: expectedCode });
+        expect(serverWs.closed).toEqual({ code: 4001, reason: expectedCode });
+      };
+
+      await checkReject('sbh', 'auth');
+      await checkReject('sbh, m.token-sai', 'auth');
+      await checkReject(`sbh, m.${joined.token}`, 'auth'); // dùng mã bếp thay phiên
+      await checkReject(`sbh, k.${shop.token}`, 'auth'); // dùng phiên thay mã bếp
+
+      // Gỡ máy → revoked
+      await worker.fetch(
+        new Request('https://app.test/api/kitchen/devices/remove', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${shop.token}` },
+          body: JSON.stringify({ id: joined.deviceId }),
+        }),
+        testEnv,
+      );
+      await checkReject(`sbh, k.${joined.token}`, 'revoked');
+
+      // Hết hạn gói → expired
+      await env.DB.prepare('UPDATE users SET trial_ends_at = ? WHERE id = ?').bind(Date.now() - DAY, 'ws-shop-1').run();
+      await checkReject(`sbh, m.${shop.token}`, 'expired');
+
+      // Tài khoản bị khoá → locked
+      await env.DB.prepare('UPDATE users SET locked_at = ? WHERE id = ?').bind(Date.now(), 'ws-shop-1').run();
+      await checkReject(`sbh, m.${shop.token}`, 'locked');
+    });
+  });
+
+  it('xoá tài khoản và chuyển tài khoản đồng bộ kitchen_pairings và kitchen_devices', async () => {
+    const admin = await login({ sub: 'admin-1', email: 'admin@example.com' });
+    const src = await login({ sub: 'k-tr-a', email: 'ktra@example.com' });
+    const dst = await login({ sub: 'k-tr-b', email: 'ktrb@example.com' });
+
+    const p1 = (await (
+      await call('/api/kitchen/pair', {
+        method: 'POST',
+        token: src.token,
+        body: JSON.stringify({ shopName: 'Tiệm Chuyển' }),
+      })
+    ).json()) as { code: string };
+    const j1 = (await (
+      await call('/api/kitchen/join', {
+        method: 'POST',
+        body: JSON.stringify({ code: p1.code, name: 'Bếp Chuyển' }),
+      })
+    ).json()) as { deviceId: string };
+
+    // Chuyển tài khoản → máy làm món cũ bị gỡ (mã ký theo tài khoản cũ), dst không thấy máy nào
+    expect(
+      (
+        await call('/api/admin/transfer', {
+          method: 'POST',
+          token: admin.token,
+          body: JSON.stringify({ fromUserId: 'k-tr-a', toEmail: 'ktrb@example.com' }),
+        })
+      ).status,
+    ).toBe(200);
+
+    const dstDevs = (await (await call('/api/kitchen/devices', { token: dst.token })).json()) as { id: string }[];
+    expect(dstDevs).toEqual([]);
+    const oldDev = await env.DB.prepare('SELECT revoked_at FROM kitchen_devices WHERE id = ?')
+      .bind(j1.deviceId)
+      .first<{ revoked_at: number }>();
+    expect(oldDev!.revoked_at).toBeGreaterThan(0);
+
+    // Tạo thêm pairing ở dst rồi tự xoá tài khoản → xoá hết pairings và devices
+    await call('/api/kitchen/pair', {
+      method: 'POST',
+      token: dst.token,
+      body: JSON.stringify({ shopName: 'Tiệm Chuyển' }),
+    });
+    expect((await call('/api/account', { method: 'DELETE', token: dst.token })).status).toBe(200);
+    const leftPair = await env.DB.prepare('SELECT COUNT(*) AS n FROM kitchen_pairings WHERE user_id = ?')
+      .bind('k-tr-b')
+      .first<{ n: number }>();
+    const leftDev = await env.DB.prepare('SELECT COUNT(*) AS n FROM kitchen_devices WHERE user_id = ?')
+      .bind('k-tr-b')
+      .first<{ n: number }>();
+    expect(leftPair!.n).toBe(0);
+    expect(leftDev!.n).toBe(0);
+
+    // Admin xoá src → xoá sạch kitchen_pairings của src
+    expect(
+      (
+        await call('/api/admin/delete', {
+          method: 'POST',
+          token: admin.token,
+          body: JSON.stringify({ userId: 'k-tr-a', confirmEmail: 'ktra@example.com' }),
+        })
+      ).status,
+    ).toBe(200);
+    const leftSrcPair = await env.DB.prepare('SELECT COUNT(*) AS n FROM kitchen_pairings WHERE user_id = ?')
+      .bind('k-tr-a')
+      .first<{ n: number }>();
+    expect(leftSrcPair!.n).toBe(0);
   });
 });

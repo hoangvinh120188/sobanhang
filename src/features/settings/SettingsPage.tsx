@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { KitchenSection } from '../../cloud/KitchenSection';
 import { saveSettings, useSettings } from '../../db/hooks';
 import { BUSINESS_LABELS, MODULE_PRESETS, quickNotesOf, type BusinessType, type Modules } from '../../db/schema';
 import { BANKS, bankReady } from '../../domain/vietqr';
@@ -240,6 +241,8 @@ export function SettingsPage() {
             Chọn lại máy in
           </button>
         </section>
+
+        <KitchenSection />
 
         <section className="card p-4">
           <h2 className="font-medium text-stone-900">Loại hình tiệm</h2>

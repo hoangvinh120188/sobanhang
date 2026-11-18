@@ -2,10 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { kitchenSend } from '../../cloud/kitchenLink';
 import { useSettings } from '../../db/hooks';
 import { db, type Order, type PaymentMethod } from '../../db/schema';
+import { buildTicket } from '../../domain/kitchenFeed';
 import { cashSuggestions, vnd } from '../../domain/money';
 import { calcTotals, PAYMENT_LABELS, payOrder, saveOpenOrder } from '../../domain/order';
+import { kitchenLines } from '../../domain/table';
 import { sanitizeMemo } from '../../domain/vietqr';
 import { orderQrPayload } from '../../printing/receipt';
 import { toastError } from '../../ui/dialogs';
@@ -61,6 +64,10 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
     setBusy(true);
     try {
       const draft = cartDraft(useCart.getState());
+      const prev =
+        settings.kitchenScreen && draft.id
+          ? await db.orders.get(draft.id).then((o) => o?.items ?? [], () => [])
+          : [];
       const order = await payOrder(
         draft,
         {
@@ -69,6 +76,14 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
         },
         { serving: !!settings.modules.callNumber && !draft.tableId },
       );
+      if (settings.kitchenScreen) {
+        try {
+          const msg = buildTicket(order, kitchenLines(prev, order.items));
+          if (msg) kitchenSend(msg);
+        } catch {
+          // Không để lỗi gửi màn hình bếp làm hỏng việc thanh toán
+        }
+      }
       cart.clear();
       onPaid(order);
     } catch (e) {

@@ -18,6 +18,9 @@ File này là quy ước làm việc của Claude trong dự án. Kế hoạch g
   - Mỗi ngày app tự đẩy một bản sao lưu; máy chủ giữ 7 bản gần nhất. Hết hạn thì ngừng sao lưu nhưng **vẫn lấy lại
     được** bản cũ.
   - Chưa làm: dùng chung nhiều máy (đồng bộ thật). Không tự làm khi chủ dự án chưa bảo.
+  - **Màn hình làm món** (chốt 18/11/2026, chỉ tiệm có gói còn hạn): máy bán hàng gửi phiếu (không giá) qua Durable
+    Object sang máy người làm, bấm Xong thì máy bán hàng gọi số. Không phải đồng bộ. Kế hoạch:
+    `docs/KE-HOACH-MAN-HINH-LAM-MON.md`.
 - **Đang làm lại quy trình vào app** (chốt 12/11/2026): trang giới thiệu, đăng nhập Google bắt buộc, mã PIN, rồi mới
   thiết lập tiệm. Quyết định và các đợt làm ở `docs/KE-HOACH-QUY-TRINH.md`. Điều này thay lời hứa "không cần tài
   khoản" ở trên: đăng nhập lần đầu cần mạng, sau đó bán không cần mạng.

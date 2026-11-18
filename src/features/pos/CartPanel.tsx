@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { kitchenSend } from '../../cloud/kitchenLink';
 import { useCategories, useDiningTables, useProducts, useSettings } from '../../db/hooks';
 import { quickNotesForCategory, type Order } from '../../db/schema';
+import { buildTicket } from '../../domain/kitchenFeed';
 import { vnd } from '../../domain/money';
 import { calcTotals, saveOpenOrder } from '../../domain/order';
 import { sendToKitchen, type KitchenLine } from '../../domain/table';
@@ -52,7 +54,21 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
         toast('Không có món mới cần báo bếp');
         return;
       }
-      setKitchenPrint({ order, lines });
+      if (settings.kitchenScreen) {
+        try {
+          const msg = buildTicket(order, lines);
+          if (msg) kitchenSend(msg);
+        } catch {
+          // Không để lỗi gửi màn hình bếp làm hỏng thao tác báo bếp
+        }
+      }
+      if (settings.kitchenTicket) {
+        setKitchenPrint({ order, lines });
+      } else {
+        toast('Đã gửi bếp');
+        cart.clear();
+        onSaved?.();
+      }
     } catch (e) {
       toastError(e);
     }
@@ -135,7 +151,7 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
           <CartLine
             key={it.id}
             item={it}
-            onChangeQty={(n) => void changeCartLineQty(it, n, settings.kitchenTicket, cart.setQty)}
+            onChangeQty={(n) => void changeCartLineQty(it, n, !!(settings.kitchenTicket || settings.kitchenScreen), cart.setQty)}
             onEditNote={() => setNoteFor(it.id)}
           />
         ))}
@@ -162,7 +178,7 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
           >
             Lưu đơn
           </button>
-          {settings.kitchenTicket && !empty && !(settings.modules.callNumber && !cart.tableId) && (
+          {(settings.kitchenTicket || settings.kitchenScreen) && !empty && !(settings.modules.callNumber && !cart.tableId) && (
             <button
               className="btn-secondary shrink-0 px-3 text-sm whitespace-nowrap sm:text-base"
               onClick={sendKitchen}
