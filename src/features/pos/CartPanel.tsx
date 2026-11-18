@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useCategories, useDiningTables, useProducts, useSettings } from '../../db/hooks';
-import { quickNotesForCategory, type Order, type OrderItem } from '../../db/schema';
+import { quickNotesForCategory, type Order } from '../../db/schema';
 import { vnd } from '../../domain/money';
-import { calcTotals, lineTotal, saveOpenOrder } from '../../domain/order';
+import { calcTotals, saveOpenOrder } from '../../domain/order';
 import { sendToKitchen, type KitchenLine } from '../../domain/table';
 import { renderKitchenTicket } from '../../printing/kitchen';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
-import { Empty, MoneyInput, Stepper } from '../../ui/inputs';
+import { Empty, MoneyInput } from '../../ui/inputs';
 import { CustomerPicker } from '../customers/CustomerPicker';
+import { CartLine, changeCartLineQty } from './CartLine';
 import { cartDraft, useCart } from './cartStore';
 import { NoteModal } from './NoteModal';
 import { PrintModal } from './PrintModal';
@@ -55,18 +56,6 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
     } catch (e) {
       toastError(e);
     }
-  };
-
-  const changeQty = async (it: OrderItem, nextQty: number) => {
-    const sent = it.sentQty ?? 0;
-    if (settings.kitchenTicket && nextQty < it.qty && nextQty < sent) {
-      const ok = await confirmDialog({
-        title: 'Món này đã báo bếp. Vẫn bớt?',
-        danger: true,
-      });
-      if (!ok) return;
-    }
-    cart.setQty(it.id, nextQty);
   };
 
   const discard = async () => {
@@ -143,26 +132,12 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {empty && <Empty>Chưa có món nào. Bấm vào món để thêm.</Empty>}
         {cart.items.map((it) => (
-          <div key={it.id} className="min-h-14 border-b border-stone-100 py-2">
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <span className="block font-medium text-stone-900">{it.name}</span>
-                {it.modifiers.length > 0 && (
-                  <span className="block text-sm text-stone-500">{it.modifiers.map((m) => m.name).join(', ')}</span>
-                )}
-                <span className="block text-sm font-medium text-stone-600 tabular-nums">{vnd(lineTotal(it))}</span>
-              </div>
-              <Stepper value={it.qty} onChange={(n) => void changeQty(it, n)} />
-            </div>
-            <button
-              type="button"
-              className={`btn-ghost -ml-2 h-11 min-h-11 max-w-full justify-start px-2 text-sm ${it.note ? 'text-amber-700 hover:text-amber-800' : 'text-stone-600'}`}
-              onClick={() => setNoteFor(it.id)}
-            >
-              <Icon name="edit" size={16} className="shrink-0" />
-              <span className="min-w-0 truncate">{it.note || 'Ghi chú'}</span>
-            </button>
-          </div>
+          <CartLine
+            key={it.id}
+            item={it}
+            onChangeQty={(n) => void changeCartLineQty(it, n, settings.kitchenTicket, cart.setQty)}
+            onEditNote={() => setNoteFor(it.id)}
+          />
         ))}
         {!empty && (
           <label className="flex items-center gap-3 py-3">

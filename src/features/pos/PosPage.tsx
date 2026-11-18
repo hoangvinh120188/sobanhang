@@ -320,10 +320,6 @@ export function PosPage() {
             settings,
           )}
           onClose={() => setPicking(null)}
-          onAdd={(mods, qty, note) => {
-            cart.add(picking, mods, qty, note);
-            setPicking(null);
-          }}
         />
       )}
       {showOpen && (
