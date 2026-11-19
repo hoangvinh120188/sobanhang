@@ -1,6 +1,8 @@
 import { fmtDate } from '../../../src/domain/util';
 import type { ExerciseKind } from '../data/exercises';
-import type { Exercise, WorkoutExercise, WorkoutSet } from '../db';
+import type { Exercise, ProgramExercise, WorkoutExercise, WorkoutSet } from '../db';
+import { formatDecimalVi } from '../domain/body';
+import type { WeightSuggestion } from '../domain/program';
 import type { NewRecordHit, PreviousPerformance } from '../domain/progress';
 import { RepsCounter } from './RepsCounter';
 import { SetRow } from './SetRow';
@@ -11,9 +13,12 @@ interface WorkoutExerciseCardProps {
   item: WorkoutExercise;
   exercise?: Exercise;
   previous: PreviousPerformance | null;
+  programExercise?: ProgramExercise | null;
+  weightSuggestion?: WeightSuggestion | null;
   prBySetId: Record<string, NewRecordHit[]>;
   vibrate?: boolean;
   onUpdateSet: (setId: string, patch: Partial<WorkoutSet>) => void;
+  onApplySuggestedWeight?: (kg: number) => void;
   onToggleSetDone: (set: WorkoutSet) => void;
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
@@ -36,9 +41,12 @@ export function WorkoutExerciseCard({
   item,
   exercise,
   previous,
+  programExercise,
+  weightSuggestion,
   prBySetId,
   vibrate = true,
   onUpdateSet,
+  onApplySuggestedWeight,
   onToggleSetDone,
   onAddSet,
   onRemoveSet,
@@ -49,6 +57,9 @@ export function WorkoutExerciseCard({
 
   const firstUndoneIndex = item.sets.findIndex((s) => !s.done);
   const activeSet = firstUndoneIndex >= 0 ? item.sets[firstUndoneIndex] : null;
+  const hasUndoneToApply =
+    weightSuggestion?.increase &&
+    item.sets.some((s) => !s.done && s.kg !== weightSuggestion.suggestedKg);
 
   return (
     <section className="card p-3">
@@ -58,6 +69,11 @@ export function WorkoutExerciseCard({
           {exercise && (
             <p className="text-xs text-stone-500">
               {exercise.muscle} · {exercise.equipment}
+              {programExercise?.targetReps
+                ? ` · Mục tiêu ${programExercise.targetSets} × ${programExercise.targetReps} lần`
+                : programExercise?.targetSeconds
+                  ? ` · Mục tiêu ${programExercise.targetSets} × ${programExercise.targetSeconds} giây`
+                  : ''}
             </p>
           )}
           {previous && (
@@ -73,6 +89,29 @@ export function WorkoutExerciseCard({
           <TapIcon name="trash" size={18} />
         </button>
       </div>
+
+      {weightSuggestion?.increase && (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2">
+          <div className="min-w-0 text-xs font-medium text-brand-800">
+            Gợi ý hôm nay:{' '}
+            <span className="text-sm font-semibold tabular-nums text-brand-700">
+              {formatDecimalVi(weightSuggestion.suggestedKg)} kg
+            </span>{' '}
+            <span className="text-brand-700">
+              (+{formatDecimalVi(weightSuggestion.incrementKg)} kg)
+            </span>
+          </div>
+          {onApplySuggestedWeight && hasUndoneToApply && (
+            <button
+              type="button"
+              onClick={() => onApplySuggestedWeight(weightSuggestion.suggestedKg)}
+              className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-brand-600 px-3 text-xs font-semibold text-white transition-colors duration-150 active:scale-[0.98]"
+            >
+              Áp dụng
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Tiêu đề cột */}
       <div className="mt-2.5 flex items-center gap-1 px-1.5 text-center text-xs font-medium text-stone-500">

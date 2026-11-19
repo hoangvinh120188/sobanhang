@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { fmtDateTime, uid } from '../../../src/domain/util';
+import { dayKey, fmtDateTime, uid } from '../../../src/domain/util';
 import { confirmDialog, toast } from '../../../src/ui/dialogs';
 import { ExercisePickerSheet } from '../components/ExercisePickerSheet';
 import { formatSecondsClock, RestTimerBanner } from '../components/RestTimerBanner';
@@ -9,7 +9,19 @@ import { TapIcon } from '../components/TapIcon';
 import { WorkoutExerciseCard } from '../components/WorkoutExerciseCard';
 import { WorkoutSummarySheet } from '../components/WorkoutSummarySheet';
 import type { ExerciseKind } from '../data/exercises';
-import type { Exercise, Workout, WorkoutExercise, WorkoutSet } from '../db';
+import type { Exercise, ProgramDay, Workout, WorkoutExercise, WorkoutSet } from '../db';
+import {
+  formatDecimalVi,
+  getBmiInfo,
+  getLatestWeightKg,
+  getMonthWeightProgress,
+} from '../domain/body';
+import {
+  findProgramDayById,
+  findProgramDayExercise,
+  pickNextProgramDay,
+  suggestNextWeight,
+} from '../domain/program';
 import {
   checkSetNewRecords,
   getPreviousPerformance,
@@ -25,10 +37,13 @@ import {
   finishWorkout,
   softDeleteWorkout,
   startEmptyWorkout,
+  startProgramWorkout,
   updateWorkout,
   useActiveWorkout,
   useAllWorkouts,
+  useBodyMetrics,
   useExercises,
+  usePrograms,
   useTapSettings,
 } from '../hooks/useTapData';
 
@@ -63,6 +78,8 @@ export function WorkoutPage() {
   const exercises = useExercises();
   const allWorkouts = useAllWorkouts();
   const activeWorkout = useActiveWorkout();
+  const programs = usePrograms();
+  const bodyMetrics = useBodyMetrics();
 
   const restTimer = useRestTimer({
     defaultRestSeconds: settings?.defaultRestSeconds ?? 90,
@@ -73,6 +90,7 @@ export function WorkoutPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [prBySetId, setPrBySetId] = useState<Record<string, NewRecordHit[]>>({});
+  const [dayOverrideId, setDayOverrideId] = useState<string | null>(null);
   const [summary, setSummary] = useState<{
     workout: Workout;
     records: WorkoutRecordSummary[];
@@ -104,12 +122,48 @@ export function WorkoutPage() {
     [completedWorkouts],
   );
 
-  if (!settings || !exercises || !allWorkouts || activeWorkout === undefined) {
+  const activeProgram = useMemo(() => {
+    if (!programs || !settings?.activeProgramId) return undefined;
+    return programs.find((p) => p.id === settings.activeProgramId);
+  }, [programs, settings?.activeProgramId]);
+
+  const nextProgramDay = useMemo(
+    () => pickNextProgramDay(activeProgram, completedWorkouts),
+    [activeProgram, completedWorkouts],
+  );
+
+  const latestWeight = useMemo(
+    () => getLatestWeightKg(bodyMetrics ?? []),
+    [bodyMetrics],
+  );
+
+  const bmiInfo = useMemo(
+    () => getBmiInfo(settings?.heightCm, latestWeight ?? undefined),
+    [settings?.heightCm, latestWeight],
+  );
+
+  const monthWeight = useMemo(
+    () => getMonthWeightProgress(bodyMetrics ?? [], dayKey(Date.now()).slice(0, 7)),
+    [bodyMetrics],
+  );
+
+  if (!settings || !exercises || !allWorkouts || !programs || !bodyMetrics || activeWorkout === undefined) {
     return null;
   }
 
-  const handleStartWorkout = async () => {
+  const handleStartEmptyWorkout = async () => {
+    setDayOverrideId(null);
     await startEmptyWorkout();
+  };
+
+  const handleStartProgramDay = async (day: ProgramDay) => {
+    setDayOverrideId(null);
+    await startProgramWorkout({
+      day,
+      allWorkouts,
+      exerciseMap,
+      defaultRestSeconds: settings.defaultRestSeconds,
+    });
   };
 
   const handleAddExercise = async (ex: Exercise) => {
@@ -297,8 +351,30 @@ export function WorkoutPage() {
     setSummary({ workout: saved, records: recordHits });
   };
 
+  const handleApplySuggestedWeight = async (exerciseItemId: string, kg: number) => {
+    if (!activeWorkout) return;
+    await updateWorkout(activeWorkout.id, (w) => ({
+      ...w,
+      exercises: w.exercises.map((ex) =>
+        ex.id !== exerciseItemId
+          ? ex
+          : {
+              ...ex,
+              sets: ex.sets.map((s) => (s.done ? s : { ...s, kg })),
+            },
+      ),
+    }));
+    toast(`Đã đặt ${formatDecimalVi(kg)} kg cho các hiệp chưa xong`);
+  };
+
   // Màn hình chờ khi chưa có buổi tập nào đang diễn ra
   if (!activeWorkout) {
+    const chosenDay =
+      activeProgram && dayOverrideId
+        ? (activeProgram.days.find((d) => d.id === dayOverrideId) ?? nextProgramDay)
+        : nextProgramDay;
+    const isNextDefault = !!nextProgramDay && chosenDay?.id === nextProgramDay.id;
+
     return (
       <>
         <TapPage title="Sổ Tập">
@@ -330,16 +406,122 @@ export function WorkoutPage() {
                   </div>
                 </div>
               </div>
+
+              {(bmiInfo || monthWeight) && (
+                <Link
+                  to="/co-the"
+                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600 transition-colors duration-150 hover:bg-stone-100"
+                >
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {bmiInfo && (
+                      <span>
+                        BMI{' '}
+                        <strong className="font-semibold tabular-nums text-stone-900">
+                          {formatDecimalVi(bmiInfo.bmi)}
+                        </strong>{' '}
+                        ({bmiInfo.label})
+                      </span>
+                    )}
+                    {monthWeight && (
+                      <span>
+                        Tháng này:{' '}
+                        <strong className="font-semibold tabular-nums text-stone-900">
+                          {monthWeight.count === 1 ||
+                          monthWeight.startDayKey === monthWeight.currentDayKey
+                            ? `${formatDecimalVi(monthWeight.currentWeightKg)} kg`
+                            : `${formatDecimalVi(monthWeight.startWeightKg)} → ${formatDecimalVi(monthWeight.currentWeightKg)} kg`}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-medium text-brand-700">Cơ thể</span>
+                </Link>
+              )}
             </section>
 
-            <button
-              type="button"
-              onClick={handleStartWorkout}
-              className="btn-primary btn-lg w-full"
-            >
-              <TapIcon name="plus" size={22} />
-              Bắt đầu buổi tập
-            </button>
+            {activeProgram && chosenDay ? (
+              <section className="card p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium text-stone-500">Giáo trình đang theo</div>
+                    <div className="truncate text-sm font-semibold text-stone-900">
+                      {activeProgram.name}
+                    </div>
+                  </div>
+                  <Link
+                    to="/giao-trinh"
+                    className="btn-ghost min-h-11 shrink-0 px-2.5 text-sm text-brand-700"
+                  >
+                    Đổi
+                  </Link>
+                </div>
+
+                {activeProgram.days.length > 1 && (
+                  <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+                    {activeProgram.days.map((d) => {
+                      const selected = d.id === chosenDay.id;
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setDayOverrideId(d.id)}
+                          className={`chip ${selected ? 'chip-on' : ''}`}
+                        >
+                          {d.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleStartProgramDay(chosenDay)}
+                  className="btn-primary btn-lg w-full"
+                >
+                  <TapIcon name="play" size={20} />
+                  {isNextDefault
+                    ? `Tập ngày tiếp theo: ${chosenDay.name}`
+                    : `Tập ngày: ${chosenDay.name}`}
+                </button>
+
+                <p className="truncate text-xs text-stone-500">
+                  {chosenDay.exercises.length} bài:{' '}
+                  {chosenDay.exercises
+                    .map((pe) => exerciseMap.get(pe.exerciseId)?.name ?? pe.exerciseId)
+                    .join(', ')}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleStartEmptyWorkout}
+                  className="btn-secondary w-full"
+                >
+                  <TapIcon name="plus" size={20} />
+                  Bắt đầu buổi trống
+                </button>
+              </section>
+            ) : (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleStartEmptyWorkout}
+                  className="btn-primary btn-lg w-full"
+                >
+                  <TapIcon name="plus" size={22} />
+                  Bắt đầu buổi trống
+                </button>
+                <Link
+                  to="/giao-trinh"
+                  className="card flex min-h-14 items-center justify-between gap-3 px-4 py-3 text-sm transition-colors duration-150 hover:bg-stone-50"
+                >
+                  <span className="font-medium text-stone-700">
+                    Chọn giáo trình để tự động gợi ý bài tập & tăng tạ
+                  </span>
+                  <TapIcon name="right" size={18} className="shrink-0 text-stone-400" />
+                </Link>
+              </div>
+            )}
 
             {completedWorkouts.length > 0 && (
               <section className="space-y-2">
@@ -388,10 +570,19 @@ export function WorkoutPage() {
   }
 
   // Màn hình đang ghi buổi tập
+  const activeDayInfo = findProgramDayById(
+    programs,
+    activeWorkout.programDayId,
+    settings.activeProgramId,
+  );
+  const activeTitle = activeDayInfo
+    ? `${activeDayInfo.day.name} · ${formatElapsed(now - activeWorkout.startedAt)}`
+    : `Đang tập · ${formatElapsed(now - activeWorkout.startedAt)}`;
+
   return (
     <>
       <TapPage
-        title={`Đang tập · ${formatElapsed(now - activeWorkout.startedAt)}`}
+        title={activeTitle}
         actions={
           <div className="flex shrink-0 items-center gap-1">
             <button
@@ -441,21 +632,44 @@ export function WorkoutPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {activeWorkout.exercises.map((item) => (
-              <WorkoutExerciseCard
-                key={item.id}
-                item={item}
-                exercise={exerciseMap.get(item.exerciseId)}
-                previous={getPreviousPerformance(allWorkouts, item.exerciseId, activeWorkout.id)}
-                prBySetId={prBySetId}
-                vibrate={settings.vibrate}
-                onUpdateSet={(setId, patch) => handleUpdateSet(item.id, setId, patch)}
-                onToggleSetDone={(set) => handleToggleSetDone(item, set)}
-                onAddSet={() => handleAddSet(item)}
-                onRemoveSet={(setId) => handleRemoveSet(item, setId)}
-                onRemoveExercise={() => handleRemoveExercise(item)}
-              />
-            ))}
+            {activeWorkout.exercises.map((item) => {
+              const exInfo = exerciseMap.get(item.exerciseId);
+              const previous = getPreviousPerformance(allWorkouts, item.exerciseId, activeWorkout.id);
+              const programEx = findProgramDayExercise(
+                programs,
+                activeWorkout.programDayId,
+                item.exerciseId,
+                settings.activeProgramId,
+              );
+              const suggestion =
+                programEx && exInfo
+                  ? suggestNextWeight({
+                      previousSets: previous?.sets,
+                      targetSets: programEx.targetSets,
+                      targetReps: programEx.targetReps,
+                      equipment: exInfo.equipment,
+                      kind: exInfo.kind,
+                    })
+                  : null;
+              return (
+                <WorkoutExerciseCard
+                  key={item.id}
+                  item={item}
+                  exercise={exInfo}
+                  previous={previous}
+                  programExercise={programEx}
+                  weightSuggestion={suggestion}
+                  prBySetId={prBySetId}
+                  vibrate={settings.vibrate}
+                  onUpdateSet={(setId, patch) => handleUpdateSet(item.id, setId, patch)}
+                  onApplySuggestedWeight={(kg) => handleApplySuggestedWeight(item.id, kg)}
+                  onToggleSetDone={(set) => handleToggleSetDone(item, set)}
+                  onAddSet={() => handleAddSet(item)}
+                  onRemoveSet={(setId) => handleRemoveSet(item, setId)}
+                  onRemoveExercise={() => handleRemoveExercise(item)}
+                />
+              );
+            })}
 
             <div className="flex gap-2">
               <button

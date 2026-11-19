@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fmtDateTime } from '../../../src/domain/util';
+import { MonthProgressShareSheet } from '../components/MonthProgressShareSheet';
 import { PersonalRecordsCard } from '../components/PersonalRecordsCard';
 import { ProgressChart } from '../components/ProgressChart';
 import { TapPage } from '../components/Shell';
@@ -28,6 +29,7 @@ export function HistoryPage() {
   const [calMonth, setCalMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>('');
+  const [shareOpen, setShareOpen] = useState(false);
 
   const exerciseMap = useMemo(() => {
     const map = new Map<string, Exercise>();
@@ -74,7 +76,20 @@ export function HistoryPage() {
   if (!workouts || !exercises) return null;
 
   return (
-    <TapPage title="Lịch sử">
+    <>
+      <TapPage
+        title="Lịch sử"
+        actions={
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="btn-secondary min-h-11 shrink-0 px-3 text-sm"
+          >
+            <TapIcon name="share" size={18} />
+            Chia sẻ
+          </button>
+        }
+      >
       <div className="space-y-4">
         <section className="card p-3.5">
           <div className="grid grid-cols-3 gap-2 text-center">
@@ -211,5 +226,7 @@ export function HistoryPage() {
         </section>
       </div>
     </TapPage>
+      {shareOpen && <MonthProgressShareSheet onClose={() => setShareOpen(false)} />}
+    </>
   );
 }

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from '../../../src/ui/dialogs';
+import { MonthProgressShareSheet } from '../components/MonthProgressShareSheet';
 import { TapPage } from '../components/Shell';
 import { TapIcon } from '../components/TapIcon';
-import { useExercises, useTapSettings } from '../hooks/useTapData';
+import { useExercises, usePrograms, useTapSettings } from '../hooks/useTapData';
 import { isIOS, promptTapInstall, useInstall, useIsTapInstalled } from '../lib/install';
 
 function IosInstallSheet({ onClose }: { onClose: () => void }) {
@@ -48,9 +49,13 @@ function IosInstallSheet({ onClose }: { onClose: () => void }) {
 export function MorePage() {
   const settings = useTapSettings();
   const exercises = useExercises();
+  const programs = usePrograms();
   const installEvent = useInstall((s) => s.event);
   const installed = useIsTapInstalled();
   const [iosOpen, setIosOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const activeProgram = programs?.find((p) => p.id === settings?.activeProgramId);
 
   const handleInstall = async () => {
     if (installEvent) {
@@ -69,6 +74,26 @@ export function MorePage() {
       <TapPage title="Thêm">
         <div className="space-y-3">
           <Link
+            to="/giao-trinh"
+            className="card flex min-h-16 items-center justify-between gap-3 p-4 transition-colors duration-150 hover:bg-stone-50"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                <TapIcon name="clipboard" size={20} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium text-stone-900">Giáo trình tập</div>
+                <div className="truncate text-xs text-stone-500">
+                  {activeProgram
+                    ? `Đang theo: ${activeProgram.name}`
+                    : `${programs ? programs.length : 0} giáo trình · Mẫu, tự tạo, gửi/nhận QR`}
+                </div>
+              </div>
+            </div>
+            <TapIcon name="right" size={18} className="shrink-0 text-stone-400" />
+          </Link>
+
+          <Link
             to="/bai-tap"
             className="card flex min-h-16 items-center justify-between gap-3 p-4 transition-colors duration-150 hover:bg-stone-50"
           >
@@ -86,6 +111,25 @@ export function MorePage() {
             <TapIcon name="right" size={18} className="shrink-0 text-stone-400" />
           </Link>
 
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="card flex min-h-16 w-full items-center justify-between gap-3 p-4 text-left transition-colors duration-150 hover:bg-stone-50"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                <TapIcon name="share" size={20} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium text-stone-900">Chia sẻ tiến độ tháng</div>
+                <div className="truncate text-xs text-stone-500">
+                  Tạo ảnh tóm tắt số buổi, tổng tạ, cân nặng & kỷ lục để gửi Zalo
+                </div>
+              </div>
+            </div>
+            <TapIcon name="right" size={18} className="shrink-0 text-stone-400" />
+          </button>
+
           <Link
             to="/cai-dat"
             className="card flex min-h-16 items-center justify-between gap-3 p-4 transition-colors duration-150 hover:bg-stone-50"
@@ -95,9 +139,9 @@ export function MorePage() {
                 <TapIcon name="settings" size={20} />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="font-medium text-stone-900">Cài đặt đồng hồ nghỉ</div>
+                <div className="font-medium text-stone-900">Cài đặt hồ sơ & đồng hồ nghỉ</div>
                 <div className="truncate text-xs text-stone-500">
-                  Mặc định {settings?.defaultRestSeconds ?? 90} giây · Rung & âm báo
+                  Nghỉ {settings?.defaultRestSeconds ?? 90} giây · Chiều cao, rung & âm báo
                 </div>
               </div>
             </div>
@@ -150,6 +194,7 @@ export function MorePage() {
       </TapPage>
 
       {iosOpen && <IosInstallSheet onClose={() => setIosOpen(false)} />}
+      {shareOpen && <MonthProgressShareSheet onClose={() => setShareOpen(false)} />}
     </>
   );
 }

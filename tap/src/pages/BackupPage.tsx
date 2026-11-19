@@ -55,9 +55,11 @@ export function BackupPage() {
       if (!file) return;
       const backup = parseTapBackup(await file.text());
       const workoutCount = backup.data.workouts?.length ?? 0;
+      const programCount = backup.data.programs?.length ?? 0;
+      const metricCount = backup.data.bodyMetrics?.length ?? 0;
       const ok = await confirmDialog({
         title: 'Khôi phục từ file này?',
-        message: `File sao lưu lúc ${fmtDateTime(backup.exportedAt)}, có ${workoutCount} buổi tập. Toàn bộ dữ liệu Sổ Tập đang có trên máy này sẽ bị thay thế.`,
+        message: `File sao lưu lúc ${fmtDateTime(backup.exportedAt)}, có ${workoutCount} buổi tập, ${programCount} giáo trình, ${metricCount} bản ghi cơ thể. Toàn bộ dữ liệu Sổ Tập đang có trên máy này sẽ bị thay thế.`,
         okText: 'Khôi phục',
         danger: true,
       });

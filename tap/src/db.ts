@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { stamp } from '../../src/domain/util';
 import { EXERCISES, type Equipment, type ExerciseKind, type Muscle } from './data/exercises';
+import { buildTemplateProgramRows, type FitnessGoal } from './data/programTemplates';
 
 export const SCHEMA_VERSION = 1;
 
@@ -94,6 +95,7 @@ export interface TapSettings {
   vibrate: boolean;
   sound: boolean;
   activeProgramId?: string;
+  goal?: FitnessGoal;
   lastBackupAt?: number;
   onboarded?: boolean;
 }
@@ -131,9 +133,9 @@ export const db = new TapDB();
 
 export const TABLE_NAMES = ['settings', 'exercises', 'workouts', 'programs', 'bodyMetrics'] as const;
 
-/** Nạp sẵn danh sách bài tập mẫu và cài đặt mặc định ở lần mở đầu tiên. */
+/** Nạp sẵn danh sách bài tập mẫu, giáo trình mẫu và cài đặt mặc định ở lần mở đầu tiên. */
 export async function seedTapDatabase(database: TapDB = db): Promise<void> {
-  await database.transaction('rw', [database.settings, database.exercises], async () => {
+  await database.transaction('rw', [database.settings, database.exercises, database.programs], async () => {
     const existingSettings = await database.settings.get('main');
     if (!existingSettings) {
       await database.settings.put(defaultTapSettings());
@@ -155,6 +157,10 @@ export async function seedTapDatabase(database: TapDB = db): Promise<void> {
         };
       });
       await database.exercises.bulkPut(rows);
+    }
+    const programCount = await database.programs.count();
+    if (programCount === 0) {
+      await database.programs.bulkPut(buildTemplateProgramRows(Date.now()));
     }
   });
 }
