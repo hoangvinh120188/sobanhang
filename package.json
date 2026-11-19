@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && tsc -p worker --noEmit && vite build",
+    "dev:tap": "vite -c vite.config.tap.ts",
+    "build": "tsc --noEmit && tsc -p worker --noEmit && tsc -p tap --noEmit && vite build && vite build -c vite.config.tap.ts",
     "dev:cloud": "npm run build && wrangler d1 migrations apply so-ban-hang --local && wrangler dev",
     "preview": "vite preview",
     "test": "vitest run",

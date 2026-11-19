@@ -31,8 +31,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
-        // Yêu cầu tới máy chủ sao lưu luôn đi thẳng ra mạng, không lấy từ bộ nhớ offline
-        navigateFallbackDenylist: [/^\/api\//],
+        globIgnores: ['tap/**'],
+        // Yêu cầu tới máy chủ sao lưu luôn đi thẳng ra mạng, không lấy từ bộ nhớ offline; /tap/ là app Sổ Tập riêng
+        navigateFallbackDenylist: [/^\/api\//, /^\/tap\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
@@ -55,7 +56,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['./src/test-setup.ts'],
-    include: ['src/**/*.test.ts', 'worker/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'worker/**/*.test.ts', 'tap/src/**/*.test.ts'],
     // Test sao lưu file lớn của máy chủ đôi khi quá 5 giây trên máy chậm
     testTimeout: 20000,
   },

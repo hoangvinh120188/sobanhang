@@ -5,6 +5,68 @@ commit**, chưa phát hành. Tiếp theo (chủ dự án chốt thứ tự): app
 Chưa thử: quét thẻ QR bằng camera thật, khổ 360px với thanh dưới 5 nút của gym.
 Loại chi mặc định không có "Nhập hàng" (tiền hàng đã tính qua giá vốn/phiếu nhập, tránh trừ hai lần).
 
+## 11. Đặc tả app học viên "Sổ Tập" (đợt 4–5, chủ dự án chốt 19/11/2026)
+
+Chốt: **miễn phí, không cần đăng nhập, link và tên riêng**, không gắn phòng tập nào; dữ liệu là của người tập, chỉ
+người được họ tự gửi mới xem được.
+
+### Cách đặt app
+- Thư mục riêng `tap/` (có `index.html`, `src/`), cấu hình build riêng `vite.config.tap.ts` → ra `dist/tap/`
+  (`base: './'`, `emptyOutDir: false`, build **sau** app bán hàng). Link: `<địa chỉ app>/tap/`.
+- PWA riêng: tên "Sổ Tập", tên ngắn "Sổ Tập", `scope`/`start_url` `./`, màu riêng (xanh dương `#2563eb`), icon riêng
+  `tap/public/` (chữ "T" trên nền xanh dương; đợt đầu dùng SVG đơn giản, sinh PNG sau).
+- Service worker của app bán hàng **không** được nuốt đường `/tap/`: thêm `/^\/tap\//` vào `navigateFallbackDenylist`
+  và loại `tap/**` khỏi `globPatterns` của app bán hàng.
+- Database Dexie riêng tên `so-tap` (không đụng `quanly-shop`). Không PIN, không đăng nhập, không gọi `/api`.
+- Được dùng lại `src/index.css` (class chung), `src/ui/dialogs.tsx`, `src/ui/Icon.tsx`, `src/domain/util.ts`; không
+  import gì từ `src/db`, `src/features`, `src/cloud`.
+- `package.json`: `build` chạy thêm `vite build -c vite.config.tap.ts`; thêm `dev:tap`. Test của `tap/` nằm trong
+  `tap/src/**/*.test.ts` (thêm vào `include` của Vitest).
+
+### Dữ liệu (`tap/src/db.ts`, version 1)
+- `exercises`: bài tập. Có sẵn danh sách tiếng Việt (`tap/src/data/exercises.ts`, ~120 bài, lấy từ free-exercise-db
+  giấy phép tự do) + bài người tập tự thêm (`custom: true`). Trường: `id`, `name`, `muscle` (Ngực, Lưng, Vai, Tay
+  trước, Tay sau, Chân, Mông, Bụng, Bắp chân, Toàn thân, Tim mạch), `equipment` (Tạ đòn, Tạ đơn, Máy, Cáp, Không
+  dụng cụ, Khác), `kind`: `'weight'` (kg × lần) | `'reps'` (chỉ số lần, ví dụ hít đất) | `'time'` (giây, ví dụ
+  plank) | `'cardio'` (phút + km).
+- `workouts`: buổi tập (`startedAt`, `endedAt?`, `programDayId?`, `note`, `exercises: { exerciseId, sets: { kg?,
+  reps?, seconds?, km?, done: boolean }[] }[]`).
+- `programs`: giáo trình (tên, các ngày, mỗi ngày danh sách bài + số hiệp, số lần mục tiêu, nghỉ bao nhiêu giây).
+  Có sẵn mẫu: "Người mới – toàn thân 3 buổi/tuần", "Đẩy – Kéo – Chân", "Ngực Lưng / Chân / Vai Tay".
+- `bodyMetrics`: ngày, cân nặng (kg, 1 số lẻ), mỡ %, vòng ngực, eo, mông, tay, đùi (cm), ảnh (nén JPEG, lưu ngay
+  trên máy), ghi chú.
+- `settings`: tên người tập, chiều cao, mục tiêu cân nặng, thời gian nghỉ mặc định (90 giây), rung/âm báo.
+- Mọi bản ghi có `id`, `createdAt`, `updatedAt`, `deletedAt` như app bán hàng.
+
+### Luật (hàm thuần, có test; chép/sửa từ Repstack giấy phép MIT, giữ ghi chú bản quyền ở đầu file chép)
+- 1RM ước tính (Epley), khối lượng hiệp/buổi (kg × lần), kỷ lục cá nhân theo bài (nặng nhất, 1RM cao nhất, nhiều
+  lần nhất, khối lượng một hiệp lớn nhất), phát hiện **kỷ lục mới** ngay khi bấm xong hiệp.
+- "Lần trước": các hiệp của buổi gần nhất có bài đó, để điền sẵn kg/lần.
+- Gợi ý tăng tạ: buổi trước làm đủ mọi hiệp đạt số lần mục tiêu → gợi ý +2,5 kg (bài tạ đơn +1 kg).
+- Thống kê: số buổi theo tuần, chuỗi tuần tập liên tục, tổng khối lượng tuần, BMI từ chiều cao + cân nặng mới nhất.
+
+### Giao diện (điện thoại trước tiên, chữ to, nút ≥ 44px, tiếng Việt thường ngày)
+- Thanh dưới 4 nút: **Tập**, **Lịch sử**, **Cơ thể**, **Thêm**.
+- **Tập**: nút lớn "Bắt đầu buổi tập" (trống hoặc theo ngày của giáo trình đang theo). Trong buổi: mỗi bài một thẻ,
+  mỗi hiệp một dòng (kg, lần, ô tick). Dòng hiện mờ số "lần trước". Tick xong hiệp → **đồng hồ nghỉ** tự chạy (đếm
+  ngược lớn, +15s / −15s / bỏ qua, rung + chuông khi hết, vẫn chạy khi khoá màn hình trong giới hạn trình duyệt).
+  Kỷ lục mới → báo "Kỷ lục mới!". Bài kiểu `'time'`: nút bấm giờ. Bài kiểu `'reps'`: **bộ đếm** (nút rất to, chạm để
+  đếm). Kết thúc buổi → tóm tắt (thời gian, số hiệp, tổng kg, kỷ lục).
+- **Lịch sử**: lịch tháng tô ngày đã tập, danh sách buổi; chọn một bài → biểu đồ 1RM / mức tạ theo thời gian và kỷ
+  lục.
+- **Cơ thể**: nhập chỉ số hôm nay, biểu đồ cân nặng (và mỡ, vòng eo), so sánh ảnh trước / sau, BMI.
+- **Thêm**: giáo trình (chọn mẫu, tự tạo, sửa), thư viện bài tập (tìm không dấu, lọc theo nhóm cơ, thêm bài),
+  cài đặt, **sao lưu ra file / khôi phục** (miễn phí), **chia sẻ tiến độ** (ảnh tóm tắt tháng: số buổi, cân nặng
+  đầu–cuối, kỷ lục) qua Zalo.
+- Mở lần đầu: 2 màn ngắn (tên, chiều cao, cân nặng hiện tại, mục tiêu: giảm cân / tăng cơ / khoẻ mạnh) → gợi ý giáo
+  trình mẫu phù hợp. Có nút "Cài lên màn hình chính".
+
+### Chia đợt
+- **Đợt 4 (TASK-037)**: khung app + build riêng, database, thư viện bài tập, ghi buổi tập, đồng hồ nghỉ, bộ đếm, bấm
+  giờ, lần trước, kỷ lục, lịch sử + biểu đồ theo bài, sao lưu file.
+- **Đợt 5 (TASK-038)**: chỉ số cơ thể + ảnh, giáo trình (mẫu + tự tạo), gợi ý tăng tạ, thống kê, chia sẻ ảnh tiến
+  độ, màn mở lần đầu, giáo trình qua QR/link (một chiều, người nhận bấm nhận).
+
 ## 1. Phòng gym cần gì
 
 Gym có hai người dùng, hai nhu cầu khác nhau:
