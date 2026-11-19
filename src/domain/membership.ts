@@ -168,10 +168,15 @@ export function memberSummary(memberships: readonly Membership[], today: string)
       best = m;
       bestStatus = st;
     } else if (rankDiff === 0) {
-      const better =
-        st === 'upcoming'
-          ? m.startDay < best.startDay || (m.startDay === best.startDay && m.createdAt > best.createdAt)
-          : m.endDay > best.endDay || (m.endDay === best.endDay && m.createdAt > best.createdAt);
+      const preferNonPt = !m.pt && !!best.pt;
+      const keepNonPt = !!m.pt && !best.pt;
+      const better = preferNonPt
+        ? true
+        : keepNonPt
+          ? false
+          : st === 'upcoming'
+            ? m.startDay < best.startDay || (m.startDay === best.startDay && m.createdAt > best.createdAt)
+            : m.endDay > best.endDay || (m.endDay === best.endDay && m.createdAt > best.createdAt);
       if (better) best = m;
     }
   }
@@ -208,6 +213,21 @@ export function memberSummary(memberships: readonly Membership[], today: string)
     }
   }
   return { status: bestStatus, current: best };
+}
+
+/**
+ * Tóm tắt hội viên cho phòng gym có cả gói tập thường và gói PT:
+ * ưu tiên trạng thái gói tập chính (không phải PT) nếu còn hiệu lực/sắp hết/bảo lưu/chưa bắt đầu;
+ * chỉ xét sang gói PT khi không còn gói thường hiệu lực nào (tránh gói thường hết hạn cũ che mất gói PT đang dùng,
+ * đồng thời không để gói PT che mất cảnh báo sắp hết hạn gói tháng).
+ */
+export function gymMemberSummary(memberships: readonly Membership[], today: string): MemberSummary {
+  const nonPt = memberships.filter((m) => !m.pt);
+  if (nonPt.length > 0) {
+    const main = memberSummary(nonPt, today);
+    if (main.status !== 'expired' && main.status !== 'none') return main;
+  }
+  return memberSummary(memberships, today);
 }
 
 /** Ngày đóng tiền tiếp theo cho gói tháng đang dùng (ngày sau hạn cuối chuỗi gói tháng liền nhau). */

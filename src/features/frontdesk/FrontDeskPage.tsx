@@ -5,19 +5,21 @@ import {
   useMemberships,
   useProducts,
   useSettings,
+  useTrainers,
 } from '../../db/hooks';
-import { db, type CheckIn, type Customer, type Membership, type Order } from '../../db/schema';
+import { db, type CheckIn, type Customer, type Membership, type Order, type Trainer } from '../../db/schema';
 import { checkIn, CheckInError, parseMemberQr, undoCheckIn } from '../../domain/checkin';
 import {
   fmtDay,
   fmtShortDay,
+  gymMemberSummary,
   isDayPlan,
-  memberSummary,
   nextPaymentDay,
   sessionsLeft,
   type MemberSummaryStatus,
 } from '../../domain/membership';
 import { vnd } from '../../domain/money';
+import { pickPtMembership, recordPtSession } from '../../domain/trainer';
 import { dayKey, fmtTime } from '../../domain/util';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
@@ -36,6 +38,7 @@ export function FrontDeskPage() {
   const customers = useCustomers() ?? [];
   const memberships = useMemberships() ?? [];
   const products = useProducts() ?? [];
+  const trainers = useTrainers() ?? [];
   const today = dayKey(Date.now());
   const todayCheckIns = useDayCheckIns(today) ?? [];
 
@@ -46,11 +49,15 @@ export function FrontDeskPage() {
   const [viewingDetailId, setViewingDetailId] = useState<string | null>(null);
   const [payState, setPayState] = useState<{ mode: 'day' | 'plan'; customer: Customer } | null>(null);
   const [noPlanPrompt, setNoPlanPrompt] = useState<{ customer: Customer; status: MemberSummaryStatus } | null>(null);
+  const [ptPrompt, setPtPrompt] = useState<{ customer: Customer; plan: Membership } | null>(null);
   const [receipt, setReceipt] = useState<Order | null>(null);
   const [checkInBusy, setCheckInBusy] = useState(false);
+  const [ptBusy, setPtBusy] = useState(false);
 
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const membershipById = useMemo(() => new Map(memberships.map((m) => [m.id, m])), [memberships]);
+  const trainerById = useMemo(() => new Map(trainers.map((t) => [t.id, t])), [trainers]);
+  const activeTrainers = useMemo(() => trainers.filter((t) => t.active), [trainers]);
   const membershipsByCustomer = useMemo(() => {
     const map = new Map<string, Membership[]>();
     for (const m of memberships) {
@@ -73,8 +80,12 @@ export function FrontDeskPage() {
   const selectedCustomer = selectedId ? (customerById.get(selectedId) ?? null) : null;
   const selectedMemberships = selectedCustomer ? (membershipsByCustomer.get(selectedCustomer.id) ?? []) : [];
   const selectedSummary = useMemo(
-    () => memberSummary(selectedMemberships, today),
+    () => gymMemberSummary(selectedMemberships, today),
     [selectedMemberships, today],
+  );
+  const activePtPlan = useMemo(
+    () => (selectedCustomer ? pickPtMembership(selectedMemberships, today) : undefined),
+    [selectedCustomer, selectedMemberships, today],
   );
 
   const trimmedQuery = q.trim();
@@ -188,7 +199,9 @@ export function FrontDeskPage() {
 
   const handleUndoCheckIn = async (ci: CheckIn, memberName?: string) => {
     const ok = await confirmDialog({
-      title: `Huỷ lượt điểm danh${memberName ? ` của ${memberName}` : ''}?`,
+      title: ci.trainerId
+        ? `Huỷ buổi PT${memberName ? ` của ${memberName}` : ''}?`
+        : `Huỷ lượt điểm danh${memberName ? ` của ${memberName}` : ''}?`,
       message: ci.usedSession ? 'Hệ thống sẽ hoàn lại 1 buổi vào gói tập.' : undefined,
       okText: 'Huỷ lượt',
       danger: true,
@@ -199,6 +212,52 @@ export function FrontDeskPage() {
       toast('Đã huỷ lượt điểm danh');
     } catch (e) {
       toastError(e);
+    }
+  };
+
+  const reportPtSuccess = async (ci: CheckIn) => {
+    if (ci.membershipId) {
+      const m = await db.memberships.get(ci.membershipId);
+      const left = m ? sessionsLeft(m) : undefined;
+      toast(left !== undefined ? `Đã ghi buổi PT · còn ${left} buổi` : 'Đã ghi buổi PT');
+    } else {
+      toast('Đã ghi buổi PT');
+    }
+  };
+
+  const handleRecordPt = async (customer: Customer, trainerId: string) => {
+    if (ptBusy) return;
+    setPtBusy(true);
+    try {
+      const ci = await recordPtSession(customer.id, trainerId, today);
+      setPtPrompt(null);
+      await reportPtSuccess(ci);
+    } catch (e) {
+      if (e instanceof CheckInError) {
+        if (e.code === 'already-today') {
+          const ok = await confirmDialog({
+            title: 'Hội viên đã ghi buổi PT hôm nay',
+            message: 'Ghi thêm một buổi PT nữa và trừ thêm 1 buổi?',
+            okText: 'Vẫn ghi',
+          });
+          if (ok) {
+            try {
+              const ci = await recordPtSession(customer.id, trainerId, today, { force: true });
+              setPtPrompt(null);
+              await reportPtSuccess(ci);
+            } catch (err) {
+              toastError(err);
+            }
+          }
+        } else if (e.code === 'no-pt-plan') {
+          setPtPrompt(null);
+          toast('Hội viên chưa có gói PT còn buổi', 'error');
+        }
+      } else {
+        toastError(e);
+      }
+    } finally {
+      setPtBusy(false);
     }
   };
 
@@ -233,13 +292,24 @@ export function FrontDeskPage() {
         <SelectedMemberCard
           customer={selectedCustomer}
           summary={selectedSummary}
+          activePtPlan={activePtPlan}
+          ptTrainerName={activePtPlan?.trainerId ? trainerById.get(activePtPlan.trainerId)?.name : undefined}
           today={today}
           showCheckIn={canShowCheckIn(selectedMemberships, selectedSummary, today, settings.gymCheckIn)}
           hasDayPass={dayPassProducts.length > 0}
           hasRegularPlan={regularPlanProducts.length > 0}
           checkInBusy={checkInBusy}
+          ptBusy={ptBusy}
           onBack={() => setSelectedId(null)}
           onCheckIn={() => void handleCheckIn(selectedCustomer, selectedSummary.status)}
+          onRecordPt={() => {
+            if (!activePtPlan) return;
+            if (activeTrainers.length === 0) {
+              toast('Chưa có huấn luyện viên đang làm. Thêm ở Thêm → Huấn luyện viên', 'error');
+              return;
+            }
+            setPtPrompt({ customer: selectedCustomer, plan: activePtPlan });
+          }}
           onDayPass={() => setPayState({ mode: 'day', customer: selectedCustomer })}
           onRenewPlan={() => setPayState({ mode: 'plan', customer: selectedCustomer })}
           onOpenDetail={() => setViewingDetailId(selectedCustomer.id)}
@@ -259,7 +329,7 @@ export function FrontDeskPage() {
           {matchedMembers.length > 0 ? (
             <div className="card divide-y divide-stone-100">
               {matchedMembers.map((c) => {
-                const summary = memberSummary(membershipsByCustomer.get(c.id) ?? [], today);
+                const summary = gymMemberSummary(membershipsByCustomer.get(c.id) ?? [], today);
                 return (
                   <MemberRow
                     key={c.id}
@@ -293,14 +363,17 @@ export function FrontDeskPage() {
                   {todayCheckIns.map((ci) => {
                     const member = customerById.get(ci.customerId);
                     const plan = ci.membershipId ? membershipById.get(ci.membershipId) : undefined;
+                    const trainer = ci.trainerId ? trainerById.get(ci.trainerId) : undefined;
                     const isDayPass = plan?.days !== undefined;
-                    const tag = isDayPass
-                      ? 'Vé ngày'
-                      : ci.usedSession
-                        ? 'Trừ 1 buổi'
-                        : plan
-                          ? plan.name
-                          : 'Vào không theo gói';
+                    const tag = ci.trainerId
+                      ? `Buổi PT · ${trainer?.name ?? 'PT'}`
+                      : isDayPass
+                        ? 'Vé ngày'
+                        : ci.usedSession
+                          ? 'Trừ 1 buổi'
+                          : plan
+                            ? plan.name
+                            : 'Vào không theo gói';
                     return (
                       <div key={ci.id} className="flex min-h-14 items-center gap-2 px-4 py-2">
                         <button
@@ -453,6 +526,17 @@ export function FrontDeskPage() {
         <MemberDetail customerId={viewingDetailId} onClose={() => setViewingDetailId(null)} />
       )}
 
+      {ptPrompt && (
+        <RecordPtModal
+          customer={ptPrompt.customer}
+          plan={ptPrompt.plan}
+          trainers={activeTrainers}
+          busy={ptBusy}
+          onConfirm={(tId) => void handleRecordPt(ptPrompt.customer, tId)}
+          onClose={() => setPtPrompt(null)}
+        />
+      )}
+
       {receipt && (
         <ReceiptModal
           order={receipt}
@@ -468,26 +552,34 @@ export function FrontDeskPage() {
 function SelectedMemberCard({
   customer,
   summary,
+  activePtPlan,
+  ptTrainerName,
   today,
   showCheckIn,
   hasDayPass,
   hasRegularPlan,
   checkInBusy,
+  ptBusy,
   onBack,
   onCheckIn,
+  onRecordPt,
   onDayPass,
   onRenewPlan,
   onOpenDetail,
 }: {
   customer: Customer;
-  summary: ReturnType<typeof memberSummary>;
+  summary: ReturnType<typeof gymMemberSummary>;
+  activePtPlan?: Membership;
+  ptTrainerName?: string;
   today: string;
   showCheckIn: boolean;
   hasDayPass: boolean;
   hasRegularPlan: boolean;
   checkInBusy: boolean;
+  ptBusy: boolean;
   onBack: () => void;
   onCheckIn: () => void;
+  onRecordPt: () => void;
   onDayPass: () => void;
   onRenewPlan: () => void;
   onOpenDetail: () => void;
@@ -501,6 +593,11 @@ function SelectedMemberCard({
     cur !== undefined &&
     cur.days === undefined &&
     (summary.status === 'active' || summary.status === 'expiring' || summary.status === 'paused' || summary.status === 'upcoming');
+  const ptLeft = activePtPlan ? (sessionsLeft(activePtPlan) ?? 0) : 0;
+  const ptLineText = activePtPlan
+    ? `Gói PT: còn ${ptLeft} buổi · ${ptTrainerName ? `PT ${ptTrainerName}` : 'Chưa chọn PT'}`
+    : '';
+  const hasPrimaryAction = showCheckIn || !!activePtPlan;
 
   return (
     <div className="flex flex-col gap-3">
@@ -540,6 +637,12 @@ function SelectedMemberCard({
         <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
           {!cur || summary.status === 'none' ? (
             <div className="text-sm font-medium text-stone-700">Chưa có gói tập nào</div>
+          ) : activePtPlan && cur.id === activePtPlan.id ? (
+            <>
+              <div className="font-medium text-stone-900">{cur.name}</div>
+              <div className="mt-1 text-sm font-semibold text-brand-800 tabular-nums">{ptLineText}</div>
+              <div className="mt-0.5 text-xs text-stone-600 tabular-nums">Hạn {fmtDay(cur.endDay)}</div>
+            </>
           ) : (
             <>
               <div className="font-medium text-stone-900">{cur.name}</div>
@@ -571,6 +674,15 @@ function SelectedMemberCard({
           )}
         </div>
 
+        {activePtPlan && cur?.id !== activePtPlan.id && (
+          <div className="mt-2 rounded-xl border border-brand-200 bg-brand-50 p-3">
+            <div className="text-sm font-semibold text-brand-800 tabular-nums">{ptLineText}</div>
+            <div className="mt-0.5 text-xs text-brand-700 tabular-nums">
+              {activePtPlan.name} · hạn {fmtDay(activePtPlan.endDay)}
+            </div>
+          </div>
+        )}
+
         {customer.debt !== 0 && (
           <div
             className={`mt-3 flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium ${customer.debt > 0 ? 'bg-red-50 text-red-700' : 'bg-stone-100 text-stone-700'}`}
@@ -592,12 +704,23 @@ function SelectedMemberCard({
               <span>Điểm danh</span>
             </button>
           )}
+          {activePtPlan && (
+            <button
+              type="button"
+              className={showCheckIn ? 'btn-secondary min-h-12 w-full' : 'btn-primary btn-lg w-full'}
+              disabled={ptBusy}
+              onClick={onRecordPt}
+            >
+              <Icon name="check" size={20} />
+              <span>Ghi buổi PT</span>
+            </button>
+          )}
           {(hasDayPass || hasRegularPlan) && (
             <div className={`grid gap-2 ${hasDayPass && hasRegularPlan ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {hasDayPass && (
                 <button
                   type="button"
-                  className={`${showCheckIn ? 'btn-secondary' : 'btn-primary'} min-h-12 w-full px-2 text-sm sm:text-base`}
+                  className={`${hasPrimaryAction ? 'btn-secondary' : 'btn-primary'} min-h-12 w-full px-2 text-sm sm:text-base`}
                   onClick={onDayPass}
                 >
                   Thu vé ngày
@@ -606,10 +729,10 @@ function SelectedMemberCard({
               {hasRegularPlan && (
                 <button
                   type="button"
-                  className={`${!showCheckIn && !hasDayPass ? 'btn-primary' : 'btn-secondary'} min-h-12 w-full px-2 text-sm sm:text-base`}
+                  className={`${!hasPrimaryAction && !hasDayPass ? 'btn-primary' : 'btn-secondary'} min-h-12 w-full px-2 text-sm sm:text-base`}
                   onClick={onRenewPlan}
                 >
-                  {hasExistingMonthlyOrSession ? 'Gia hạn' : 'Đóng tiền tháng'}
+                  {hasExistingMonthlyOrSession ? 'Gia hạn' : 'Đóng tiền gói'}
                 </button>
               )}
             </div>
@@ -623,6 +746,78 @@ function SelectedMemberCard({
   );
 }
 
+function RecordPtModal({
+  customer,
+  plan,
+  trainers,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  customer: Customer;
+  plan: Membership;
+  trainers: Trainer[];
+  busy: boolean;
+  onConfirm: (trainerId: string) => void;
+  onClose: () => void;
+}) {
+  const defaultTrainerId =
+    plan.trainerId && trainers.some((t) => t.id === plan.trainerId) ? plan.trainerId : (trainers[0]?.id ?? '');
+  const [pickedTrainerId, setPickedTrainerId] = useState(defaultTrainerId);
+
+  return (
+    <Modal
+      title={`Ghi buổi PT · ${customer.name}`}
+      onClose={onClose}
+      footer={
+        <button
+          type="button"
+          className="btn-primary btn-lg w-full"
+          disabled={busy || !pickedTrainerId}
+          onClick={() => pickedTrainerId && onConfirm(pickedTrainerId)}
+        >
+          Ghi buổi PT
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-stone-600 tabular-nums">
+          {plan.name} · còn <span className="font-semibold text-stone-900">{sessionsLeft(plan) ?? 0}</span> buổi
+        </p>
+        <div>
+          <span className="label">Chọn huấn luyện viên dạy buổi này</span>
+          <div className="flex flex-col gap-2">
+            {trainers.map((t) => {
+              const active = pickedTrainerId === t.id;
+              const isAssigned = plan.trainerId === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setPickedTrainerId(t.id)}
+                  className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border-2 px-4 py-2.5 text-left transition-colors duration-150 ${active ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-white hover:bg-stone-50'}`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2 font-medium text-stone-900">
+                      <span className="truncate">{t.name}</span>
+                      {active && <Icon name="check" size={18} className="shrink-0 text-brand-700" />}
+                    </span>
+                    {isAssigned && <span className="block text-xs text-brand-700">PT phụ trách</span>}
+                  </span>
+                  <span className="shrink-0 text-sm font-medium text-stone-600 tabular-nums">
+                    {vnd(t.sessionFee)}/buổi
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function MemberRow({
   customer,
   summary,
@@ -630,7 +825,7 @@ function MemberRow({
   onClick,
 }: {
   customer: Customer;
-  summary: ReturnType<typeof memberSummary>;
+  summary: ReturnType<typeof gymMemberSummary>;
   today: string;
   onClick: () => void;
 }) {

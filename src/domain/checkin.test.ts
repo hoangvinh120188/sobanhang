@@ -201,3 +201,51 @@ describe('gói tháng ưu tiên hơn vé ngày', () => {
     expect(() => applyPause(mkMembership({ startDay: TODAY, endDay: TODAY, days: 1 }), TODAY, 1)).toThrow();
   });
 });
+
+describe('checkIn bỏ qua gói PT', () => {
+  it('hội viên chỉ có gói PT → checkIn ném lỗi no-plan và không trừ buổi PT', async () => {
+    const c = await addMember('Anh PT');
+    const pt = mkMembership({
+      id: 'm-pt',
+      customerId: c.id,
+      name: 'Gói PT 12 buổi',
+      startDay: '2026-11-01',
+      endDay: '2026-12-31',
+      sessionsTotal: 12,
+      sessionsUsed: 0,
+      pt: true,
+      trainerId: 'pt-1',
+    });
+    await db.memberships.add(pt);
+
+    await expect(checkIn(c.id, TODAY)).rejects.toMatchObject({ name: 'CheckInError', code: 'no-plan' });
+    expect((await db.memberships.get(pt.id))!.sessionsUsed).toBe(0);
+
+    const forced = await checkIn(c.id, TODAY, { force: true });
+    expect(forced.membershipId).toBeUndefined();
+    expect(forced.usedSession).toBe(false);
+    expect((await db.memberships.get(pt.id))!.sessionsUsed).toBe(0);
+  });
+
+  it('có cả gói tháng và gói PT → checkIn dùng gói tháng, không trừ buổi gói PT', async () => {
+    const c = await addMember('Anh Hai Gói');
+    const monthly = mkMembership({ id: 'm-thang', customerId: c.id, startDay: '2026-11-01', endDay: '2026-11-30' });
+    const pt = mkMembership({
+      id: 'm-pt',
+      customerId: c.id,
+      name: 'Gói PT 12 buổi',
+      startDay: '2026-11-01',
+      endDay: '2026-12-31',
+      sessionsTotal: 12,
+      sessionsUsed: 0,
+      pt: true,
+      trainerId: 'pt-1',
+    });
+    await db.memberships.bulkAdd([monthly, pt]);
+
+    const ci = await checkIn(c.id, TODAY);
+    expect(ci.membershipId).toBe('m-thang');
+    expect(ci.usedSession).toBe(false);
+    expect((await db.memberships.get('m-pt'))!.sessionsUsed).toBe(0);
+  });
+});

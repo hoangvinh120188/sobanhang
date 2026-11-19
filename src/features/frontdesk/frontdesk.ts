@@ -2,7 +2,7 @@ import type { Customer, Membership, OrderItem, Product } from '../../db/schema';
 import { parseMemberQr } from '../../domain/checkin';
 import {
   diffDays,
-  memberSummary,
+  gymMemberSummary,
   membershipStatus,
   nextPaymentDay,
   planPrice,
@@ -53,7 +53,7 @@ export function dueMembersList(
   const due: DueMember[] = [];
   for (const c of customers) {
     if (c.deletedAt) continue;
-    const summary = memberSummary(byCustomer.get(c.id) ?? [], today);
+    const summary = gymMemberSummary(byCustomer.get(c.id) ?? [], today);
     if (summary.status !== 'expiring' || !summary.current || summary.current.days !== undefined) continue;
     const endDay = summary.endDay ?? summary.current.endDay;
     due.push({
@@ -81,9 +81,9 @@ export function canShowCheckIn(
   gymCheckIn?: boolean,
 ): boolean {
   if (gymCheckIn) return true;
-  if (summary.current?.sessionsTotal !== undefined) return true;
+  if (summary.current?.sessionsTotal !== undefined && !summary.current.pt) return true;
   return memberships.some((m) => {
-    if (m.deletedAt || m.cancelledAt || m.sessionsTotal === undefined) return false;
+    if (m.deletedAt || m.cancelledAt || m.pt || m.sessionsTotal === undefined) return false;
     const st = membershipStatus(m, today);
     return st === 'active' || st === 'expiring';
   });
@@ -100,8 +100,13 @@ export function pickDefaultLevel(
 }
 
 /** Tạo dòng đơn hàng cho gói tập / vé ngày ở màn Lễ tân. */
-export function buildPlanOrderItem(product: Product, level?: string): Omit<OrderItem, 'id'> {
+export function buildPlanOrderItem(
+  product: Product,
+  level?: string,
+  trainerId?: string,
+): Omit<OrderItem, 'id'> {
   const cleanLevel = level?.trim() || undefined;
+  const cleanTrainerId = product.plan?.pt ? trainerId?.trim() || undefined : undefined;
   return {
     productId: product.id,
     name: cleanLevel ? `${product.name} · ${cleanLevel}` : product.name,
@@ -110,5 +115,6 @@ export function buildPlanOrderItem(product: Product, level?: string): Omit<Order
     qty: 1,
     modifiers: [],
     ...(cleanLevel ? { level: cleanLevel } : {}),
+    ...(cleanTrainerId ? { trainerId: cleanTrainerId } : {}),
   };
 }

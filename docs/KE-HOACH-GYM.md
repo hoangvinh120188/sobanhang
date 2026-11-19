@@ -1,7 +1,7 @@
 # Kế hoạch: Sổ Bán Hàng cho phòng gym
 
-Lập ngày 19/11/2026. Trạng thái: **đợt 1, 1b, 2 (TASK-032, 033, 034) đã xong, đã thử trên trình duyệt, đã
-commit**, chưa phát hành. Tiếp theo: đợt 3 (huấn luyện viên PT) hoặc phía học viên (đợt 4–5), chờ chủ dự án chọn.
+Lập ngày 19/11/2026. Trạng thái: **đợt 1, 1b, 2, 3 (TASK-032…035) đã xong, đã thử trên trình duyệt, đã
+commit**, chưa phát hành. Tiếp theo (chủ dự án chốt thứ tự): app học viên (mục 11), rồi phát hành.
 Chưa thử: quét thẻ QR bằng camera thật, khổ 360px với thanh dưới 5 nút của gym.
 Loại chi mặc định không có "Nhập hàng" (tiền hàng đã tính qua giá vốn/phiếu nhập, tránh trừ hai lần).
 
@@ -264,6 +264,54 @@ Thực tế các phòng gym:
 - Bán gói có cấp độ cho hội viên chưa có cấp → tự ghi cấp đó vào hồ sơ hội viên.
 - Dữ liệu mẫu gym thêm "Vé tập 1 ngày" 30.000 (Sinh viên 25.000, VIP 40.000).
 - **Báo cáo** (gym): "Lượt tập hôm nay", "Vé ngày bán được" trong báo cáo ngày.
+
+## 10. Đặc tả đợt 3: Huấn luyện viên (PT) (chủ dự án chốt thứ tự 19/11/2026)
+
+### Dữ liệu (version 5, `SCHEMA_VERSION = 5`)
+- Bảng mới `trainers` (index `'id'`):
+  ```ts
+  export interface Trainer extends Base {
+    name: string;
+    phone: string;
+    /** Tiền công mỗi buổi dạy, VND nguyên */
+    sessionFee: number;
+    /** false = nghỉ làm (ẩn khỏi danh sách chọn, vẫn giữ lịch sử) */
+    active: boolean;
+  }
+  ```
+- `ProductPlan.pt?: boolean`: gói PT (bắt buộc có `sessions`). Membership chụp lại `pt?: boolean` và
+  `trainerId?: string` (PT phụ trách, chọn lúc bán, đổi được sau).
+- `CheckIn.trainerId?: string`, `CheckIn.trainerFee?: number` (chụp tiền công lúc ghi buổi, đổi giá sau không làm
+  sai tháng cũ).
+- `TABLE_NAMES` thêm `'trainers'`. File sao lưu version 2–4 vẫn khôi phục được.
+
+### Luật (có test)
+- Điểm danh vào phòng (`checkIn`) **không** dùng gói PT (bỏ qua `pt` khi chọn gói).
+- `recordPtSession(customerId, trainerId, today)`: dùng gói PT còn hạn còn buổi (ưu tiên hết hạn sớm nhất), trừ 1
+  buổi, tạo `checkIn` có `trainerId`, `trainerFee = trainer.sessionFee`, `usedSession: true`. Không có gói PT dùng
+  được → lỗi mã `'no-pt-plan'`. Đã ghi buổi PT cho hội viên đó hôm nay → lỗi mã `'already-today'` (giao diện hỏi lại,
+  `force` cho ghi tiếp). `undoCheckIn` đã có dùng được cho buổi PT (hoàn buổi).
+- Bán gói PT: membership có `pt: true`, `trainerId` = PT đã chọn (không bắt buộc).
+- `trainerMonthReport(month)`: mỗi PT: số buổi, tổng tiền công (cộng `trainerFee` của các lượt chưa xoá trong
+  tháng), danh sách buổi (ngày, hội viên). Tiền công đã trả trong tháng = các khoản chi có `trainerId` (xem dưới).
+- `CashEntry.trainerId?: string`, `CashEntry.payMonth?: string` (`YYYY-MM`): đánh dấu khoản chi là trả tiền công PT.
+  "Còn phải trả" = tổng tiền công − đã trả.
+
+### Giao diện (chỉ gym)
+- **Trang Huấn luyện viên** (mục trong Thêm, `#/pt`): danh sách PT (tên, số buổi tháng này, tiền công tháng này);
+  thêm / sửa (tên, số điện thoại, tiền công mỗi buổi, đang làm / nghỉ). Chọn tháng (Tháng này / Tháng trước).
+  Chi tiết PT: các buổi dạy trong tháng (ngày giờ, hội viên), tổng tiền công, đã trả, còn phải trả; nút
+  **Trả tiền công** → nhập số tiền (mặc định = còn phải trả), chọn Lấy từ két / Chủ trả ngoài → tạo khoản chi loại
+  "Lương nhân viên", ghi chú "Tiền công PT <tên> tháng MM/YYYY", có `trainerId`, `payMonth`.
+- **Sửa món**: gói theo buổi có thêm công tắc "Gói PT (có huấn luyện viên kèm)".
+- **Bán gói PT** (màn Lễ tân và màn Bán hàng): chọn PT phụ trách (danh sách PT đang làm, có "Chưa chọn").
+- **Màn Lễ tân**: hội viên có gói PT còn hạn → dòng "Gói PT: còn N buổi · PT <tên>" và nút **Ghi buổi PT** → chọn PT
+  (mặc định PT phụ trách) → ghi; báo "Đã ghi buổi PT · còn N buổi". Danh sách "Hôm nay đã vào" ghi rõ "Buổi PT · <tên
+  PT>".
+- **Chi tiết hội viên**: gói PT hiện PT phụ trách, đổi được; lịch sử tới tập ghi tên PT với buổi PT.
+- **Báo cáo tháng** (gym): phần "Tiền công PT": từng PT, số buổi, tiền công; ảnh báo cáo tháng có phần này.
+- Dữ liệu mẫu gym: PT "Thầy Hùng" 100.000/buổi, "Cô Mai" 120.000/buổi; gói "Gói PT 12 buổi" 2.400.000 (12 buổi
+  trong 2 tháng, `pt: true`).
 
 ## 8. Đặc tả đợt 1b: Chốt ca, chốt tháng, chi phí (chủ dự án yêu cầu 19/11/2026)
 

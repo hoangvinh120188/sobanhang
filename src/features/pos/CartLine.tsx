@@ -27,17 +27,19 @@ export async function changeCartLineQty(
 export function CartLine({
   item,
   hideName = false,
+  extraText,
   onChangeQty,
   onEditNote,
 }: {
   item: OrderItem;
   hideName?: boolean;
+  extraText?: string;
   onChangeQty: (nextQty: number) => void;
   onEditNote?: () => void;
 }) {
   const modsText = item.modifiers.map((m) => m.name).join(', ');
   const primaryText = hideName ? modsText || item.name : item.name;
-  const secondaryText = hideName ? undefined : modsText || undefined;
+  const secondaryText = hideName ? undefined : [modsText, extraText].filter(Boolean).join(' · ') || undefined;
 
   return (
     <div className="min-h-14 border-b border-stone-100 py-2">

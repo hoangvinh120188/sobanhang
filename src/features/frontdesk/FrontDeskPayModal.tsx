@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { useEffect, useMemo, useState } from 'react';
-import { useSettings } from '../../db/hooks';
+import { useSettings, useTrainers } from '../../db/hooks';
 import type { Customer, Membership, Order, OrderItem, PaymentMethod, Product } from '../../db/schema';
 import { calcPlanEndDay, fmtDay, isDayPlan, planPrice, renewalStart } from '../../domain/membership';
 import { vnd } from '../../domain/money';
@@ -30,9 +30,12 @@ export function FrontDeskPayModal({
   onPaid: (order: Order) => void;
 }) {
   const settings = useSettings();
+  const trainers = useTrainers() ?? [];
+  const activeTrainers = useMemo(() => trainers.filter((t) => t.active), [trainers]);
   const memberLevels = settings.memberLevels ?? [];
   const [productId, setProductId] = useState(() => products[0]?.id ?? '');
   const [level, setLevel] = useState<string | undefined>(() => pickDefaultLevel(customer, memberLevels));
+  const [trainerId, setTrainerId] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [received, setReceived] = useState(0);
   const [qr, setQr] = useState('');
@@ -45,9 +48,9 @@ export function FrontDeskPayModal({
     if (!selectedProduct) return null;
     return {
       id: uid(),
-      ...buildPlanOrderItem(selectedProduct, level),
+      ...buildPlanOrderItem(selectedProduct, level, trainerId),
     };
-  }, [selectedProduct, level]);
+  }, [selectedProduct, level, trainerId]);
 
   const total = draftItem ? calcTotals([draftItem], 0).total : 0;
   const methods: PaymentMethod[] = settings.modules.debt ? ['cash', 'transfer', 'debt'] : ['cash', 'transfer'];
@@ -129,7 +132,7 @@ export function FrontDeskPayModal({
                   p.plan && isDayPlan(p.plan)
                     ? `${p.plan.days} ngày`
                     : p.plan
-                      ? `${p.plan.sessions !== undefined ? `${p.plan.sessions} buổi · ` : ''}${p.plan.months} tháng`
+                      ? `${p.plan.sessions !== undefined ? `${p.plan.sessions} buổi · ` : ''}${p.plan.months} tháng${p.plan.pt ? ' · Gói PT' : ''}`
                       : '';
                 return (
                   <button
@@ -179,6 +182,37 @@ export function FrontDeskPayModal({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {plan?.pt && (
+          <div>
+            <span className="label">PT phụ trách</span>
+            {activeTrainers.length === 0 ? (
+              <p className="text-sm text-stone-500">Chưa có huấn luyện viên đang làm.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={trainerId === ''}
+                  onClick={() => setTrainerId('')}
+                  className={`chip min-h-11 ${trainerId === '' ? 'chip-on' : ''}`}
+                >
+                  Chưa chọn
+                </button>
+                {activeTrainers.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={trainerId === t.id}
+                    onClick={() => setTrainerId(t.id)}
+                    className={`chip min-h-11 ${trainerId === t.id ? 'chip-on' : ''}`}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

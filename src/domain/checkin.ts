@@ -15,7 +15,7 @@ export function parseMemberQr(raw: string): string | null {
   return id || null;
 }
 
-export type CheckInErrorCode = 'no-plan' | 'already-today';
+export type CheckInErrorCode = 'no-plan' | 'already-today' | 'no-pt-plan';
 
 export class CheckInError extends Error {
   code: CheckInErrorCode;
@@ -33,9 +33,10 @@ export interface CheckInOptions {
   force?: boolean;
 }
 
-/** Chọn gói ưu tiên khi điểm danh: gói buổi còn hạn còn buổi trước, rồi mới tới gói tháng/ngày còn hạn. */
+/** Chọn gói ưu tiên khi điểm danh: gói buổi (không phải PT) còn hạn còn buổi trước, rồi mới tới gói tháng/ngày còn hạn. */
 export function pickCheckInMembership(memberships: readonly Membership[], today: string): Membership | undefined {
   const usable = memberships.filter((m) => {
+    if (m.pt) return false;
     const st = membershipStatus(m, today);
     return st === 'active' || st === 'expiring';
   });
@@ -95,7 +96,7 @@ export async function checkIn(
     const isSession = chosen.sessionsTotal !== undefined;
     if (isSession && !force) {
       const todayRows = await db.checkIns.where('dayKey').equals(today).toArray();
-      if (todayRows.some((ci) => !ci.deletedAt && ci.customerId === customerId)) {
+      if (todayRows.some((ci) => !ci.deletedAt && ci.customerId === customerId && !ci.trainerId)) {
         throw new CheckInError('already-today', 'Hội viên đã điểm danh hôm nay');
       }
     }

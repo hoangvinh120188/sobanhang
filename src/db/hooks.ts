@@ -74,6 +74,12 @@ export function useCustomerCheckIns(customerId: string | undefined) {
   );
 }
 
+export function useTrainers() {
+  return useLiveQuery(async () =>
+    alive(await db.trainers.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
+  );
+}
+
 export async function addMemberLevel(rawName: string): Promise<void> {
   const name = rawName.trim();
   if (!name) throw new Error('Chưa nhập tên cấp độ');

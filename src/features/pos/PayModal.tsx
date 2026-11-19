@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { kitchenSend } from '../../cloud/kitchenLink';
-import { useProducts, useSettings } from '../../db/hooks';
+import { useProducts, useSettings, useTrainers } from '../../db/hooks';
 import { db, type Order, type PaymentMethod } from '../../db/schema';
 import { buildTicket } from '../../domain/kitchenFeed';
 import { isDayPlan } from '../../domain/membership';
@@ -19,6 +19,8 @@ import { CashPaymentSection, PaymentMethodTabs, TransferPaymentSection } from '.
 export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o: Order) => void }) {
   const settings = useSettings();
   const products = useProducts() ?? [];
+  const trainers = useTrainers() ?? [];
+  const activeTrainers = trainers.filter((t) => t.active);
   const cart = useCart();
   const { total } = calcTotals(cart.items, cart.discount);
   const [method, setMethod] = useState<PaymentMethod>('cash');
@@ -28,6 +30,7 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
   const [busy, setBusy] = useState(false);
   const isGym = settings.businessType === 'gym';
   const hasPlan = cart.items.some((it) => !!products.find((p) => p.id === it.productId)?.plan);
+  const ptItems = cart.items.filter((it) => !!products.find((p) => p.id === it.productId)?.plan?.pt);
   const needsMemberInCart = cart.items.some((it) => {
     const p = products.find((x) => x.id === it.productId);
     return !!p?.plan && !isDayPlan(p.plan);
@@ -163,6 +166,36 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
                 <span className="font-medium text-stone-900 tabular-nums">{vnd(customer.debt + total)}</span>
               </p>
             )}
+          </div>
+        )}
+
+        {ptItems.length > 0 && (
+          <div className="mt-4 flex flex-col gap-2">
+            {ptItems.map((it) => {
+              const currentAssigned = it.trainerId ? trainers.find((t) => t.id === it.trainerId) : undefined;
+              const options =
+                currentAssigned && !currentAssigned.active ? [currentAssigned, ...activeTrainers] : activeTrainers;
+              return (
+                <label key={it.id} className="block">
+                  <span className="label">
+                    {ptItems.length > 1 ? `PT phụ trách (${it.name})` : 'PT phụ trách'}
+                  </span>
+                  <select
+                    className="input"
+                    value={it.trainerId ?? ''}
+                    onChange={(e) => cart.setItemTrainer(it.id, e.target.value || undefined)}
+                  >
+                    <option value="">Chưa chọn</option>
+                    {options.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                        {!t.active ? ' (đã nghỉ)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })}
           </div>
         )}
       </Modal>

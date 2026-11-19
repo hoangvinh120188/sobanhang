@@ -26,10 +26,11 @@ interface CartState extends CartData {
     modifiers?: OrderItem['modifiers'],
     qty?: number,
     note?: string,
-    override?: { name?: string; price?: number; level?: string },
+    override?: { name?: string; price?: number; level?: string; trainerId?: string },
   ) => void;
   setQty: (itemId: string, qty: number) => void;
   setItemNote: (itemId: string, note: string) => void;
+  setItemTrainer: (itemId: string, trainerId?: string) => void;
   splitItemNote: (itemId: string, note: string) => void;
   setDiscount: (n: number) => void;
   setTable: (t?: { id: string; name: string }) => void;
@@ -112,6 +113,7 @@ function isValidOrderItem(item: unknown): item is OrderItem {
     x.modifiers.every(isValidModifier) &&
     isOptStr(x.note) &&
     isOptStr(x.level) &&
+    isOptStr(x.trainerId) &&
     (x.sentQty === undefined || (typeof x.sentQty === 'number' && Number.isFinite(x.sentQty)))
   );
 }
@@ -165,6 +167,7 @@ export const useCart = create<CartState>()(
             modifiers,
             note,
             ...(override?.level ? { level: override.level } : {}),
+            ...(override?.trainerId ? { trainerId: override.trainerId } : {}),
           }),
           dirty: true,
         })),
@@ -179,6 +182,12 @@ export const useCart = create<CartState>()(
       setItemNote: (itemId, note) =>
         set((s) => ({
           items: s.items.map((i) => (i.id === itemId ? { ...i, note: normalizeNote(note) || undefined } : i)),
+          dirty: true,
+        })),
+
+      setItemTrainer: (itemId, trainerId) =>
+        set((s) => ({
+          items: s.items.map((i) => (i.id === itemId ? { ...i, trainerId: trainerId || undefined } : i)),
           dirty: true,
         })),
 

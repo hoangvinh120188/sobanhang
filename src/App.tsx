@@ -36,6 +36,7 @@ import { MorePage } from './features/settings/MorePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { TablesPage } from './features/settings/TablesPage';
 import { ShiftPage } from './features/shift/ShiftPage';
+import { TrainersPage } from './features/trainers/TrainersPage';
 import { DialogHost } from './ui/dialogs';
 import { Shell } from './ui/Layout';
 
@@ -141,6 +142,10 @@ function AuthenticatedApp({ settings, publicRoutes }: { settings: Settings; publ
           <Route path="purchase" element={guard(<PurchasePage />)} />
           <Route path="customers" element={<CustomersPage />} />
           <Route path="hoi-vien" element={<CustomersPage />} />
+          <Route
+            path="pt"
+            element={settings.businessType === 'gym' ? guard(<TrainersPage />) : <Navigate to="/" replace />}
+          />
           <Route path="tables" element={<TablesPage />} />
           <Route path="cash" element={guard(<CashPage />)} />
           <Route path="ca" element={guard(<ShiftPage />)} />

@@ -2,9 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { startKitchenLink, useKitchenLink } from '../../cloud/kitchenLink';
-import { useCategories, useModifierGroups, useOpenOrders, useProducts, useSettings, useWaitingOrders } from '../../db/hooks';
+import { useCategories, useModifierGroups, useOpenOrders, useProducts, useSettings, useTrainers, useWaitingOrders } from '../../db/hooks';
 import { db, quickNotesForCategory, type Membership, type Order, type Product } from '../../db/schema';
-import { memberSummary } from '../../domain/membership';
+import { gymMemberSummary } from '../../domain/membership';
 import { fmt, vnd } from '../../domain/money';
 import { calcTotals } from '../../domain/order';
 import { canDo } from '../../domain/orderState';
@@ -99,6 +99,8 @@ export function PosPage() {
     settings.modules.modifiers ? groups.filter((g) => p.modifierGroupIds.includes(g.id) && g.options.length > 0) : [];
 
   const memberLevels = settings.businessType === 'gym' ? (settings.memberLevels ?? []) : [];
+  const trainers = useTrainers() ?? [];
+  const activeTrainers = useMemo(() => trainers.filter((t) => t.active), [trainers]);
 
   const currentMember = useLiveQuery(
     async () => (cart.customerId ? ((await db.customers.get(cart.customerId)) ?? null) : null),
@@ -120,14 +122,14 @@ export function PosPage() {
       let n = 0;
       for (const c of customers) {
         if (c.deletedAt) continue;
-        const summary = memberSummary(byCustomer.get(c.id) ?? [], todayKey);
+        const summary = gymMemberSummary(byCustomer.get(c.id) ?? [], todayKey);
         if (summary.status === 'expiring' && summary.current?.days === undefined) n++;
       }
       return n;
     }, [settings.businessType]) ?? 0;
 
   const tap = (p: Product) => {
-    if (p.plan && memberLevels.length > 0) setPickingPlan(p);
+    if (p.plan && (memberLevels.length > 0 || p.plan.pt)) setPickingPlan(p);
     else if (groupsOf(p).length > 0) setPicking(p);
     else cart.add(p);
   };
@@ -152,7 +154,7 @@ export function PosPage() {
     if (!code) return;
     const p = (products ?? []).find((x) => x.barcode === code);
     if (p) {
-      cart.add(p);
+      tap(p);
       setQ('');
     } else if (visible.length === 1) {
       tap(visible[0]);
@@ -376,6 +378,7 @@ export function PosPage() {
         <LevelPicker
           product={pickingPlan}
           levels={memberLevels}
+          trainers={activeTrainers}
           memberName={currentMember?.name}
           memberLevel={currentMember?.level}
           onClose={() => setPickingPlan(null)}

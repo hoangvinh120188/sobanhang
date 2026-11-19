@@ -2,6 +2,7 @@ import type { Settings, Shift, ShiftSummary } from '../db/schema';
 import { fmt, vnd } from '../domain/money';
 import { monthRange, type MonthReport } from '../domain/report';
 import type { CategoryAmount } from '../domain/shift';
+import type { TrainerMonthReport } from '../domain/trainer';
 import { fmtDateTime } from '../domain/util';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
@@ -258,7 +259,8 @@ export async function renderShiftReport(input: RenderShiftReportInput): Promise<
 /** Vẽ ảnh báo cáo tháng để gửi cho chủ tiệm. */
 export async function renderMonthReport(
   report: MonthReport,
-  settings: Pick<Settings, 'shopName' | 'modules'>,
+  settings: Pick<Settings, 'shopName' | 'modules'> & Partial<Pick<Settings, 'businessType'>>,
+  trainerReport?: TrainerMonthReport | null,
 ): Promise<HTMLCanvasElement> {
   const { label } = monthRange(report.month);
   const c = createReportCanvas();
@@ -323,6 +325,26 @@ export async function renderMonthReport(
         px: 20,
         color: '#57534e',
       });
+    }
+  }
+
+  if (settings.businessType === 'gym' && trainerReport) {
+    c.section('TIỀN CÔNG PT');
+    const ptRows = trainerReport.trainers.filter((t) => t.sessionCount > 0 || t.paidFee > 0);
+    if (ptRows.length === 0) {
+      c.textLines('Chưa có buổi PT trong tháng này', { px: 22, color: '#78716c' });
+    } else {
+      for (const t of ptRows) {
+        c.row(`${t.trainer.name} (${fmt(t.sessionCount)} buổi)`, vnd(t.totalFee));
+      }
+      c.rule();
+      c.row('Tổng tiền công PT', vnd(trainerReport.totalFee), { bold: true });
+      if (trainerReport.totalPaid > 0) {
+        c.textLines(`Đã trả: ${vnd(trainerReport.totalPaid)} · Còn phải trả: ${vnd(trainerReport.totalRemaining)}`, {
+          px: 20,
+          color: '#57534e',
+        });
+      }
     }
   }
 

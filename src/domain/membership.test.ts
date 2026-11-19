@@ -6,6 +6,7 @@ import {
   calcPlanEndDay,
   dayPlanEndDay,
   daysLeft,
+  gymMemberSummary,
   memberSummary,
   membershipStatus,
   nextPaymentDay,
@@ -216,6 +217,31 @@ describe('memberSummary', () => {
 
     expect(nextPaymentDay(memberSummary([nov], '2026-12-15'))).toBeUndefined();
     expect(nextPaymentDay(memberSummary([], '2026-11-19'))).toBeUndefined();
+  });
+
+  it('gymMemberSummary ưu tiên gói thường còn hiệu lực/sắp hết, chỉ fallback sang gói PT khi không còn gói thường hiệu lực', () => {
+    const expiringMonthly = mkMembership({ id: 'm-exp', startDay: '2026-10-25', endDay: '2026-11-22' });
+    const oldExpiredMonthly = mkMembership({ id: 'm-old', startDay: '2026-09-01', endDay: '2026-09-30' });
+    const activePt = mkMembership({
+      id: 'm-pt',
+      startDay: '2026-11-01',
+      endDay: '2027-01-31',
+      sessionsTotal: 12,
+      pt: true,
+    });
+
+    expect(gymMemberSummary([expiringMonthly, activePt], today)).toMatchObject({
+      status: 'expiring',
+      current: { id: 'm-exp' },
+    });
+    expect(gymMemberSummary([oldExpiredMonthly, activePt], today)).toMatchObject({
+      status: 'active',
+      current: { id: 'm-pt' },
+    });
+    expect(gymMemberSummary([activePt], today)).toMatchObject({
+      status: 'active',
+      current: { id: 'm-pt' },
+    });
   });
 });
 

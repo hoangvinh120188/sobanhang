@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { kitchenSend } from '../../cloud/kitchenLink';
-import { useCategories, useDiningTables, useProducts, useSettings } from '../../db/hooks';
+import { useCategories, useDiningTables, useProducts, useSettings, useTrainers } from '../../db/hooks';
 import { quickNotesForCategory, type Order } from '../../db/schema';
 import { buildTicket } from '../../domain/kitchenFeed';
 import { vnd } from '../../domain/money';
@@ -24,6 +24,8 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
   const tables = useDiningTables() ?? [];
   const products = useProducts() ?? [];
   const categories = useCategories() ?? [];
+  const trainers = useTrainers() ?? [];
+  const trainerNameById = new Map(trainers.map((t) => [t.id, t.name]));
   const [picking, setPicking] = useState(false);
   const [showTableActions, setShowTableActions] = useState(false);
   const [kitchenPrint, setKitchenPrint] = useState<{ order: Order; lines: KitchenLine[] } | null>(null);
@@ -149,14 +151,18 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {empty && <Empty>Chưa có món nào. Bấm vào món để thêm.</Empty>}
-        {cart.items.map((it) => (
-          <CartLine
-            key={it.id}
-            item={it}
-            onChangeQty={(n) => void changeCartLineQty(it, n, !!(settings.kitchenTicket || settings.kitchenScreen), cart.setQty)}
-            onEditNote={() => setNoteFor(it.id)}
-          />
-        ))}
+        {cart.items.map((it) => {
+          const tName = it.trainerId ? trainerNameById.get(it.trainerId) : undefined;
+          return (
+            <CartLine
+              key={it.id}
+              item={it}
+              extraText={tName ? `PT ${tName}` : undefined}
+              onChangeQty={(n) => void changeCartLineQty(it, n, !!(settings.kitchenTicket || settings.kitchenScreen), cart.setQty)}
+              onEditNote={() => setNoteFor(it.id)}
+            />
+          );
+        })}
         {!empty && (
           <label className="flex items-center gap-3 py-3">
             <span className="flex-1 text-stone-600">Giảm giá</span>

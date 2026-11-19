@@ -8,7 +8,7 @@ import {
   daysLeft,
   diffDays,
   fmtShortDay,
-  memberSummary,
+  gymMemberSummary,
   nextPaymentDay,
   sessionsLeft,
   type MemberSummaryStatus,
@@ -75,7 +75,7 @@ function GymMembersPage() {
   const all = customers ?? [];
   const enriched = all.map((c) => ({
     customer: c,
-    summary: memberSummary(byCustomer.get(c.id) ?? [], today),
+    summary: gymMemberSummary(byCustomer.get(c.id) ?? [], today),
   }));
 
   const list = enriched

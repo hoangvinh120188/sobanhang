@@ -7,6 +7,7 @@ import {
   type ModifierGroup,
   type Product,
   type ProductPlan,
+  type Trainer,
 } from './schema';
 
 export const DEFAULT_GYM_LEVELS = ['Thường', 'Sinh viên', 'VIP'] as const;
@@ -21,7 +22,7 @@ function gymLevelPrices(base: number): Record<string, number> {
   };
 }
 
-type GymPlanSpec = [name: string, price: number, months: number, sessions?: number];
+type GymPlanSpec = [name: string, price: number, months: number, sessions?: number, pt?: boolean];
 
 const GYM_PLANS: GymPlanSpec[] = [
   ['Gói 1 tháng', 300_000, 1],
@@ -29,6 +30,12 @@ const GYM_PLANS: GymPlanSpec[] = [
   ['Gói 6 tháng', 1_500_000, 6],
   ['Gói 12 tháng', 2_800_000, 12],
   ['Gói 12 buổi trong 2 tháng', 250_000, 2, 12],
+  ['Gói PT 12 buổi', 2_400_000, 2, 12, true],
+];
+
+const GYM_TRAINERS: [name: string, sessionFee: number][] = [
+  ['Thầy Hùng', 100_000],
+  ['Cô Mai', 120_000],
 ];
 
 const GYM_DAY_PASS: { name: string; price: number; plan: ProductPlan } = {
@@ -191,10 +198,11 @@ export async function seedSampleData(type: BusinessType): Promise<void> {
     const equipCat: Category = { ...stamp(), name: 'Dụng cụ', sortOrder: 2 };
     categories.push(planCat, drinkCat, equipCat);
 
-    GYM_PLANS.forEach(([name, price, months, sessions], pi) => {
+    GYM_PLANS.forEach(([name, price, months, sessions, pt], pi) => {
       const plan: ProductPlan = {
         months,
         ...(sessions !== undefined ? { sessions } : {}),
+        ...(pt ? { pt: true } : {}),
         levelPrices: gymLevelPrices(price),
       };
       products.push({
@@ -290,11 +298,26 @@ export async function seedSampleData(type: BusinessType): Promise<void> {
 
   const tables: DiningTable[] =
     type === 'cafe' ? Array.from({ length: 8 }, (_, i) => ({ ...stamp(), name: `Bàn ${i + 1}`, sortOrder: i })) : [];
+  const trainers: Trainer[] =
+    type === 'gym'
+      ? GYM_TRAINERS.map(([name, sessionFee]) => ({
+          ...stamp(),
+          name,
+          phone: '',
+          sessionFee,
+          active: true,
+        }))
+      : [];
 
-  await db.transaction('rw', db.categories, db.products, db.modifierGroups, db.diningTables, async () => {
-    await db.modifierGroups.bulkAdd(groups);
-    await db.categories.bulkAdd(categories);
-    await db.products.bulkAdd(products);
-    await db.diningTables.bulkAdd(tables);
-  });
+  await db.transaction(
+    'rw',
+    [db.categories, db.products, db.modifierGroups, db.diningTables, db.trainers],
+    async () => {
+      await db.modifierGroups.bulkAdd(groups);
+      await db.categories.bulkAdd(categories);
+      await db.products.bulkAdd(products);
+      await db.diningTables.bulkAdd(tables);
+      if (trainers.length > 0) await db.trainers.bulkAdd(trainers);
+    },
+  );
 }

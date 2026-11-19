@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useCustomerCheckIns, useCustomerMemberships, useSettings } from '../../db/hooks';
+import { useCustomerCheckIns, useCustomerMemberships, useSettings, useTrainers } from '../../db/hooks';
 import { db, type CheckIn, type Membership } from '../../db/schema';
 import { undoCheckIn } from '../../domain/checkin';
 import { collectDebt } from '../../domain/debt';
@@ -10,7 +10,7 @@ import {
   diffDays,
   fmtDay,
   fmtShortDay,
-  memberSummary,
+  gymMemberSummary,
   membershipStatus,
   nextPaymentDay,
   pauseMembership,
@@ -20,6 +20,7 @@ import {
   type MembershipStatus,
 } from '../../domain/membership';
 import { vnd } from '../../domain/money';
+import { setMembershipTrainer } from '../../domain/trainer';
 import { dayKey, fmtDateTime } from '../../domain/util';
 import { renderMemberCard } from '../../printing/memberCard';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
@@ -57,6 +58,7 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
   const customer = useLiveQuery(() => db.customers.get(customerId), [customerId]);
   const memberships = useCustomerMemberships(customerId);
   const checkIns = useCustomerCheckIns(customerId);
+  const trainers = useTrainers() ?? [];
   const entries = useLiveQuery(
     async () => (await db.debtEntries.where('customerId').equals(customerId).toArray()).sort((a, b) => b.at - a.at),
     [customerId],
@@ -67,12 +69,14 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
 
   const today = dayKey(Date.now());
   const list = memberships ?? [];
-  const summary = memberSummary(list, today);
+  const summary = gymMemberSummary(list, today);
   const current = summary.current;
   const currentMeta = MEMBER_STATUS_META[summary.status];
   const chainEndDay = current ? (summary.endDay ?? current.endDay) : undefined;
   const nextPay = nextPaymentDay(summary);
   const membershipById = new Map(list.map((m) => [m.id, m]));
+  const trainerById = new Map(trainers.map((t) => [t.id, t]));
+  const activeTrainers = trainers.filter((t) => t.active);
 
   const configuredLevels = settings.memberLevels ?? [];
   const levelOptions =
@@ -159,7 +163,7 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
 
   const handleUndoCheckIn = async (ci: CheckIn) => {
     const ok = await confirmDialog({
-      title: 'Huỷ lượt điểm danh này?',
+      title: ci.trainerId ? 'Huỷ buổi PT này?' : 'Huỷ lượt điểm danh này?',
       message: ci.usedSession ? 'Hệ thống sẽ hoàn lại 1 buổi vào gói tập.' : undefined,
       okText: 'Huỷ lượt',
       danger: true,
@@ -168,6 +172,15 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
     try {
       await undoCheckIn(ci.id, today);
       toast('Đã huỷ lượt điểm danh');
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const handleChangeTrainer = async (membershipId: string, nextTrainerId: string) => {
+    try {
+      await setMembershipTrainer(membershipId, nextTrainerId || undefined);
+      toast('Đã cập nhật PT phụ trách');
     } catch (e) {
       toastError(e);
     }
@@ -235,6 +248,31 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
               {current.pausedDays > 0 && (
                 <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
                   Đã bảo lưu {current.pausedDays} ngày
+                </div>
+              )}
+              {current.pt && (
+                <div className="mt-3">
+                  <Field label="PT phụ trách">
+                    <select
+                      className="input"
+                      value={current.trainerId ?? ''}
+                      onChange={(e) => void handleChangeTrainer(current.id, e.target.value)}
+                    >
+                      <option value="">Chưa chọn</option>
+                      {current.trainerId &&
+                        trainerById.get(current.trainerId) &&
+                        !trainerById.get(current.trainerId)!.active && (
+                          <option value={current.trainerId}>
+                            {trainerById.get(current.trainerId)!.name} (đã nghỉ)
+                          </option>
+                        )}
+                      {activeTrainers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
                 </div>
               )}
             </>
@@ -311,38 +349,63 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
                 const st = membershipStatus(m, today);
                 const meta = MEMBER_STATUS_META[st];
                 const leftSess = sessionsLeft(m);
+                const assignedTrainer = m.trainerId ? trainerById.get(m.trainerId) : undefined;
                 return (
-                  <div key={m.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-stone-900">{m.name}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${meta.cls}`}>
-                          {meta.label}
-                        </span>
+                  <div key={m.id} className="flex flex-col gap-2 px-3 py-2.5 text-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-stone-900">{m.name}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${meta.cls}`}>
+                            {meta.label}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-stone-600 tabular-nums">
+                          {fmtDay(m.startDay)} → {fmtDay(m.endDay)}
+                          {leftSess !== undefined && ` · còn ${leftSess}/${m.sessionsTotal} buổi`}
+                          {m.pausedDays > 0 && ` · bảo lưu ${m.pausedDays} ngày`}
+                          {m.pt && ` · ${assignedTrainer ? `PT ${assignedTrainer.name}` : 'Chưa chọn PT'}`}
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-stone-600 tabular-nums">
-                        {fmtDay(m.startDay)} → {fmtDay(m.endDay)}
-                        {leftSess !== undefined && ` · còn ${leftSess}/${m.sessionsTotal} buổi`}
-                        {m.pausedDays > 0 && ` · bảo lưu ${m.pausedDays} ngày`}
-                      </div>
+                      {m.id !== current?.id && m.days === undefined && (st === 'active' || st === 'expiring') && (
+                        <button
+                          type="button"
+                          className="btn-secondary min-h-11 shrink-0 px-3 text-xs"
+                          onClick={() => void handlePause(m)}
+                        >
+                          Bảo lưu
+                        </button>
+                      )}
+                      {m.id !== current?.id && st === 'paused' && (
+                        <button
+                          type="button"
+                          className="btn-secondary min-h-11 shrink-0 px-3 text-xs"
+                          onClick={() => void handleResume(m)}
+                        >
+                          Tiếp tục
+                        </button>
+                      )}
                     </div>
-                    {m.id !== current?.id && m.days === undefined && (st === 'active' || st === 'expiring') && (
-                      <button
-                        type="button"
-                        className="btn-secondary min-h-11 shrink-0 px-3 text-xs"
-                        onClick={() => void handlePause(m)}
-                      >
-                        Bảo lưu
-                      </button>
-                    )}
-                    {m.id !== current?.id && st === 'paused' && (
-                      <button
-                        type="button"
-                        className="btn-secondary min-h-11 shrink-0 px-3 text-xs"
-                        onClick={() => void handleResume(m)}
-                      >
-                        Tiếp tục
-                      </button>
+                    {m.pt && !m.cancelledAt && m.id !== current?.id && (
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 text-xs font-medium text-stone-600">Đổi PT:</span>
+                        <select
+                          className="input min-h-11 flex-1 text-sm"
+                          aria-label={`PT phụ trách ${m.name}`}
+                          value={m.trainerId ?? ''}
+                          onChange={(e) => void handleChangeTrainer(m.id, e.target.value)}
+                        >
+                          <option value="">Chưa chọn</option>
+                          {assignedTrainer && !assignedTrainer.active && (
+                            <option value={assignedTrainer.id}>{assignedTrainer.name} (đã nghỉ)</option>
+                          )}
+                          {activeTrainers.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     )}
                   </div>
                 );
@@ -359,12 +422,18 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
             <div className="divide-y divide-stone-100 rounded-2xl border border-stone-200">
               {checkIns.map((ci) => {
                 const plan = ci.membershipId ? membershipById.get(ci.membershipId) : undefined;
+                const trainer = ci.trainerId ? trainerById.get(ci.trainerId) : undefined;
                 const isDayPass = plan?.days !== undefined;
                 return (
                   <div key={ci.id} className="flex min-h-14 items-center gap-3 px-3 py-2 text-sm">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium text-stone-900 tabular-nums">{fmtDateTime(ci.at)}</span>
+                        {ci.trainerId && (
+                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
+                            Buổi PT
+                          </span>
+                        )}
                         {isDayPass && (
                           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
                             Vé ngày
@@ -377,7 +446,11 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
                         )}
                       </div>
                       <div className="mt-0.5 truncate text-stone-500">
-                        {plan ? plan.name : 'Vào không theo gói'}
+                        {ci.trainerId
+                          ? `${plan ? plan.name : 'Gói PT'} · PT ${trainer?.name ?? 'PT'}`
+                          : plan
+                            ? plan.name
+                            : 'Vào không theo gói'}
                       </div>
                     </div>
                     {ci.dayKey === today && !isDayPass && (

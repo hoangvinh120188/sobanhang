@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSettings } from '../../db/hooks';
 import { db } from '../../db/schema';
 import { fmt, vnd } from '../../domain/money';
 import { monthKeyOf, monthRange, monthReport, summarize, summarizeGymActivity, type MonthReport } from '../../domain/report';
+import { trainerMonthReport, type TrainerMonthReport } from '../../domain/trainer';
 import { dayKey, endOfDay, startOfDay } from '../../domain/util';
 import { renderMonthReport } from '../../printing/reportImage';
 import { Icon } from '../../ui/Icon';
@@ -70,7 +72,7 @@ const shortDay = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
 export function ReportsPage() {
   const settings = useSettings();
   const [rangeId, setRangeId] = useState<RangeId>('today');
-  const [sharingMonth, setSharingMonth] = useState<MonthReport | null>(null);
+  const [sharingMonth, setSharingMonth] = useState<{ month: MonthReport; trainer: TrainerMonthReport | null } | null>(null);
   const isMonth = rangeId === 'month' || rangeId === 'lastMonth';
   const monthKey = useMemo(() => (isMonth ? monthKeyFor(rangeId) : ''), [isMonth, rangeId]);
   const [from, to] = useMemo(() => rangeOf(rangeId), [rangeId]);
@@ -80,18 +82,20 @@ export function ReportsPage() {
   const data = useLiveQuery(async () => {
     if (isMonth) {
       const { from: mFrom, to: mTo } = monthRange(monthKey);
-      const [mr, purchases, checkIns, products, orders] = await Promise.all([
+      const [mr, purchases, checkIns, products, orders, trainer] = await Promise.all([
         monthReport(monthKey),
         db.purchases.where('at').between(mFrom, mTo, true, true).toArray(),
         isGym ? db.checkIns.where('at').between(mFrom, mTo, true, true).toArray() : Promise.resolve([]),
         isGym ? db.products.toArray() : Promise.resolve([]),
         isGym ? db.orders.where('paidAt').between(mFrom, mTo, true, true).toArray() : Promise.resolve([]),
+        isGym ? trainerMonthReport(monthKey) : Promise.resolve(null),
       ]);
       return {
         kind: 'month' as const,
         month: mr,
         purchased: purchases.reduce((s, p) => s + p.total, 0),
         gym: isGym ? summarizeGymActivity({ checkIns, orders, products, from: mFrom, to: mTo }) : null,
+        trainer,
       };
     }
 
@@ -151,7 +155,11 @@ export function ReportsPage() {
     >
       {data?.kind === 'month' && (
         <div className="flex flex-col gap-3">
-          <button type="button" className="btn-primary w-full" onClick={() => setSharingMonth(data.month)}>
+          <button
+            type="button"
+            className="btn-primary w-full"
+            onClick={() => setSharingMonth({ month: data.month, trainer: data.trainer })}
+          >
             <Icon name="share" size={18} /> Gửi báo cáo tháng
           </button>
 
@@ -183,6 +191,8 @@ export function ReportsPage() {
           {data.gym && (
             <GymActivityCard gym={data.gym} checkInLabel="Lượt tập" />
           )}
+
+          {data.trainer && <TrainerFeeCard trainer={data.trainer} />}
 
           {series.length > 1 && <DailyBars series={series} />}
 
@@ -338,11 +348,11 @@ export function ReportsPage() {
 
       {sharingMonth && (
         <ReportShareModal
-          title={`Báo cáo tháng ${monthRange(sharingMonth.month).label}`}
-          filename={`bao-cao-thang-${sharingMonth.month}.png`}
-          shareTitle={`Báo cáo tháng ${monthRange(sharingMonth.month).label}`}
+          title={`Báo cáo tháng ${monthRange(sharingMonth.month.month).label}`}
+          filename={`bao-cao-thang-${sharingMonth.month.month}.png`}
+          shareTitle={`Báo cáo tháng ${monthRange(sharingMonth.month.month).label}`}
           shareLabel="Gửi báo cáo tháng"
-          render={() => renderMonthReport(sharingMonth, settings)}
+          render={() => renderMonthReport(sharingMonth.month, settings, sharingMonth.trainer)}
           onClose={() => setSharingMonth(null)}
         />
       )}
@@ -392,6 +402,52 @@ function GymActivityCard({
         <Stat label={checkInLabel} value={fmt(gym.checkInCount)} />
         <Stat label="Vé ngày bán được" value={`${fmt(gym.dayPassQty)} vé · ${vnd(gym.dayPassRevenue)}`} />
       </div>
+    </div>
+  );
+}
+
+function TrainerFeeCard({ trainer }: { trainer: TrainerMonthReport }) {
+  const rows = trainer.trainers.filter((t) => t.sessionCount > 0 || t.paidFee > 0);
+  return (
+    <div className="card p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="font-medium text-stone-900">Tiền công PT</h2>
+        <Link
+          to="/pt"
+          className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-brand-700"
+        >
+          Chi tiết
+        </Link>
+      </div>
+      {rows.length === 0 ? (
+        <Empty>Chưa có buổi PT nào trong tháng này.</Empty>
+      ) : (
+        <>
+          <div className="divide-y divide-stone-100">
+            {rows.map((t) => (
+              <div key={t.trainer.id} className="flex items-baseline justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-stone-900">{t.trainer.name}</div>
+                  <div className="text-xs text-stone-500 tabular-nums">
+                    {fmt(t.sessionCount)} buổi
+                    {t.paidFee > 0 && ` · Đã trả ${vnd(t.paidFee)} · Còn ${vnd(t.remainingFee)}`}
+                  </div>
+                </div>
+                <span className="shrink-0 font-medium text-stone-900 tabular-nums">{vnd(t.totalFee)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex justify-between border-t border-stone-200 pt-2 font-semibold text-stone-900">
+            <span>Tổng tiền công PT</span>
+            <span className="tabular-nums">{vnd(trainer.totalFee)}</span>
+          </div>
+          {trainer.totalPaid > 0 && (
+            <p className="mt-1 text-xs text-stone-500 tabular-nums">
+              Đã trả: {vnd(trainer.totalPaid)} · Còn phải trả: {vnd(trainer.totalRemaining)}
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }

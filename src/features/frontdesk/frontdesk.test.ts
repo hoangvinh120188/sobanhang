@@ -90,6 +90,9 @@ describe('canShowCheckIn', () => {
     expect(canShowCheckIn(sessionActive, memberSummary(sessionActive, TODAY), TODAY, false)).toBe(true);
     expect(canShowCheckIn(sessionWithMonthly, memberSummary(sessionWithMonthly, TODAY), TODAY, false)).toBe(true);
     expect(canShowCheckIn(monthly, memberSummary(monthly, TODAY), TODAY, true)).toBe(true);
+
+    const ptOnly = [mkMembership({ startDay: '2026-11-01', endDay: '2026-12-31', sessionsTotal: 12, pt: true })];
+    expect(canShowCheckIn(ptOnly, memberSummary(ptOnly, TODAY), TODAY, false)).toBe(false);
   });
 });
 
@@ -102,18 +105,33 @@ describe('buildPlanOrderItem & pickDefaultLevel', () => {
     expect(pickDefaultLevel({ level: 'VIP' }, [])).toBeUndefined();
 
     const dayPass = mkProduct();
-    expect(buildPlanOrderItem(dayPass, 'Sinh viên')).toMatchObject({
+    expect(buildPlanOrderItem(dayPass, 'Sinh viên', 'pt-1')).toMatchObject({
       productId: dayPass.id,
       name: 'Vé tập 1 ngày · Sinh viên',
       price: 25_000,
       qty: 1,
       level: 'Sinh viên',
     });
+    expect(buildPlanOrderItem(dayPass, 'Sinh viên', 'pt-1').trainerId).toBeUndefined();
     expect(buildPlanOrderItem(dayPass)).toMatchObject({
       name: 'Vé tập 1 ngày',
       price: 30_000,
       qty: 1,
     });
     expect(buildPlanOrderItem(dayPass).level).toBeUndefined();
+
+    const ptPlan = mkProduct({
+      name: 'Gói PT 12 buổi',
+      price: 2_400_000,
+      plan: { months: 2, sessions: 12, pt: true },
+    });
+    expect(buildPlanOrderItem(ptPlan, 'Thường', 'pt-hung')).toMatchObject({
+      productId: ptPlan.id,
+      name: 'Gói PT 12 buổi · Thường',
+      price: 2_400_000,
+      qty: 1,
+      level: 'Thường',
+      trainerId: 'pt-hung',
+    });
   });
 });

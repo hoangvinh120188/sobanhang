@@ -34,6 +34,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
     planDays: String(product?.plan?.days ?? 1),
     planMonths: String(product?.plan?.months || 1),
     planSessions: product?.plan?.sessions !== undefined ? String(product.plan.sessions) : '',
+    planPt: !!product?.plan?.pt,
     levelPrices: { ...(product?.plan?.levelPrices ?? {}) } as Record<string, number>,
   });
   const [scanning, setScanning] = useState(false);
@@ -72,6 +73,9 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
           return toast('Số buổi phải từ 1 trở lên hoặc để trống', 'error');
         }
       }
+      if (!byDays && f.planPt && (sessions === undefined || sessions < 1)) {
+        return toast('Gói PT cần nhập số buổi', 'error');
+      }
       const cleanLevelPrices: Record<string, number> = {};
       for (const lvl of memberLevels) {
         const val = f.levelPrices[lvl];
@@ -81,6 +85,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
         months,
         ...(days !== undefined ? { days } : {}),
         ...(sessions !== undefined ? { sessions } : {}),
+        ...(!byDays && f.planPt ? { pt: true } : {}),
         ...(Object.keys(cleanLevelPrices).length > 0 ? { levelPrices: cleanLevelPrices } : {}),
       };
     }
@@ -230,26 +235,36 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
                       />
                     </Field>
                   ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Số tháng">
-                      <input
-                        className="input text-right tabular-nums"
-                        inputMode="numeric"
-                        value={f.planMonths}
-                        onChange={(e) => set('planMonths', e.target.value.replace(/\D/g, ''))}
-                        placeholder="1"
-                      />
-                    </Field>
-                    <Field label="Số buổi" hint="Để trống = không giới hạn buổi">
-                      <input
-                        className="input text-right tabular-nums"
-                        inputMode="numeric"
-                        value={f.planSessions}
-                        onChange={(e) => set('planSessions', e.target.value.replace(/\D/g, ''))}
-                        placeholder="Không giới hạn"
-                      />
-                    </Field>
-                  </div>
+                    <>
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field label="Số tháng">
+                          <input
+                            className="input text-right tabular-nums"
+                            inputMode="numeric"
+                            value={f.planMonths}
+                            onChange={(e) => set('planMonths', e.target.value.replace(/\D/g, ''))}
+                            placeholder="1"
+                          />
+                        </Field>
+                        <Field label="Số buổi" hint="Để trống = không giới hạn buổi">
+                          <input
+                            className="input text-right tabular-nums"
+                            inputMode="numeric"
+                            value={f.planSessions}
+                            onChange={(e) => set('planSessions', e.target.value.replace(/\D/g, ''))}
+                            placeholder="Không giới hạn"
+                          />
+                        </Field>
+                      </div>
+                      {(f.planSessions.trim() !== '' || f.planPt) && (
+                        <Toggle
+                          checked={f.planPt}
+                          onChange={(v) => set('planPt', v)}
+                          label="Gói PT (có huấn luyện viên kèm)"
+                          hint="Cần nhập số buổi ở trên; điểm danh vào phòng không trừ buổi gói này."
+                        />
+                      )}
+                    </>
                   )}
                   {memberLevels.length > 0 && (
                     <div>

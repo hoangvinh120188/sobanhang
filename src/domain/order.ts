@@ -15,14 +15,15 @@ export function sameModifiers(a: OrderItem['modifiers'], b: OrderItem['modifiers
 
 /** Hai dòng giống nhau khi cùng món, cùng tên/giá, cùng size/topping và cùng ghi chú (trim, không phân biệt hoa thường). */
 export function sameLine(
-  a: Pick<OrderItem, 'productId' | 'modifiers' | 'note' | 'level'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
-  b: Pick<OrderItem, 'productId' | 'modifiers' | 'note' | 'level'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
+  a: Pick<OrderItem, 'productId' | 'modifiers' | 'note' | 'level' | 'trainerId'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
+  b: Pick<OrderItem, 'productId' | 'modifiers' | 'note' | 'level' | 'trainerId'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
 ): boolean {
   return (
     a.productId === b.productId &&
     (a.name === undefined || b.name === undefined || a.name === b.name) &&
     (a.price === undefined || b.price === undefined || a.price === b.price) &&
     (a.level ?? '') === (b.level ?? '') &&
+    (a.trainerId ?? '') === (b.trainerId ?? '') &&
     sameModifiers(a.modifiers, b.modifiers) &&
     normalizeNote(a.note).toLowerCase() === normalizeNote(b.note).toLowerCase()
   );
@@ -200,6 +201,8 @@ export async function payOrder(
           if (!plan) continue;
           const dayPlan = isDayPlan(plan);
           const hasSessions = !dayPlan && plan.sessions !== undefined;
+          const isPt = !dayPlan && !!plan.pt;
+          const trainerId = isPt ? it.trainerId?.trim() || undefined : undefined;
           const startDay = renewalStart(pool, plan, today);
           const endDay = dayPlan
             ? dayPlanEndDay(startDay, plan.days! * it.qty)
@@ -214,6 +217,8 @@ export async function payOrder(
             endDay,
             ...(dayPlan ? { days: plan.days! * it.qty } : {}),
             ...(hasSessions ? { sessionsTotal: plan.sessions! * it.qty } : {}),
+            ...(isPt ? { pt: true } : {}),
+            ...(trainerId ? { trainerId } : {}),
             sessionsUsed: 0,
             pausedDays: 0,
           };

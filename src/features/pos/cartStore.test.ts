@@ -334,4 +334,54 @@ describe('cartStore gộp và tách theo ghi chú', () => {
     expect(state.items[1].id).not.toBe('item-1');
     expect(calcTotals(state.items, state.discount).total).toBe(60_000);
   });
+
+  it('giữ trainerId khi sanitize và cập nhật qua setItemTrainer', () => {
+    const valid = sanitizeCartData({
+      items: [
+        {
+          id: 'i1',
+          productId: 'p1',
+          name: 'Gói PT 12 buổi',
+          price: 2_400_000,
+          cost: 0,
+          qty: 1,
+          modifiers: [],
+          trainerId: 'pt-1',
+        },
+      ],
+      discount: 0,
+      note: '',
+      dirty: true,
+    });
+    expect(valid?.items[0].trainerId).toBe('pt-1');
+
+    const bad = sanitizeCartData({
+      items: [
+        {
+          id: 'i1',
+          productId: 'p1',
+          name: 'Gói PT 12 buổi',
+          price: 2_400_000,
+          cost: 0,
+          qty: 1,
+          modifiers: [],
+          trainerId: 123,
+        },
+      ],
+      discount: 0,
+      note: '',
+      dirty: true,
+    });
+    expect(bad).toBeNull();
+
+    const p = makeProduct({ name: 'Gói PT 12 buổi', price: 2_400_000, plan: { months: 2, sessions: 12, pt: true } });
+    useCart.getState().add(p, [], 1, undefined, { trainerId: 'pt-1' });
+    const itemId = useCart.getState().items[0].id;
+    expect(useCart.getState().items[0].trainerId).toBe('pt-1');
+
+    useCart.getState().setItemTrainer(itemId, 'pt-2');
+    expect(useCart.getState().items[0].trainerId).toBe('pt-2');
+    useCart.getState().setItemTrainer(itemId, undefined);
+    expect(useCart.getState().items[0].trainerId).toBeUndefined();
+  });
 });

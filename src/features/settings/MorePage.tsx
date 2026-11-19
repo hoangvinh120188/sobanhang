@@ -22,6 +22,7 @@ export function MorePage() {
     settings.businessType === 'gym'
       ? { to: '/customers', label: 'Hội viên', hint: 'Gói tập, hạn, bảo lưu, nợ', icon: 'users', show: true }
       : { to: '/customers', label: 'Khách hàng & nợ', hint: 'Sổ nợ, thu nợ', icon: 'users', show: m.debt },
+    { to: '/pt', label: 'Huấn luyện viên', hint: 'Danh sách PT, buổi dạy, tiền công', icon: 'users', show: settings.businessType === 'gym' },
     { to: '/tables', label: 'Bàn', hint: 'Thêm, đổi tên bàn', icon: 'table', show: m.tables },
     { to: '/cash', label: 'Thu chi khác', hint: 'Tiền điện, mặt bằng, mua lặt vặt', icon: 'cash', show: true },
     { to: '/ca', label: 'Chốt ca', hint: 'Mở ca, đếm két cuối ca', icon: 'clock', show: true },

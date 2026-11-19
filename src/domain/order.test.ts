@@ -471,4 +471,55 @@ describe('đơn hàng gói tập', () => {
     );
     expect((await db.customers.get(hasLevel.id))!.level).toBe('Thường');
   });
+
+  it('bán gói PT tạo membership có pt: true và đúng trainerId; huỷ đơn đặt cancelledAt', async () => {
+    const c = await addCustomer('Chị Vy');
+    const ptPlan = await addProduct({
+      name: 'Gói PT 12 buổi',
+      price: 2_400_000,
+      plan: { months: 2, sessions: 12, pt: true },
+    });
+
+    const o = await payOrder(
+      {
+        items: [lineOf(ptPlan, 1, { trainerId: 'pt-hung' })],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'transfer' },
+    );
+
+    const ms = await db.memberships.where('orderId').equals(o.id).toArray();
+    expect(ms).toHaveLength(1);
+    expect(ms[0]).toMatchObject({
+      customerId: c.id,
+      productId: ptPlan.id,
+      orderId: o.id,
+      sessionsTotal: 12,
+      sessionsUsed: 0,
+      pt: true,
+      trainerId: 'pt-hung',
+    });
+
+    // Bán gói PT không chọn PT vẫn hợp lệ (trainerId undefined)
+    const oNoPt = await payOrder(
+      {
+        items: [lineOf(ptPlan, 1)],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'cash' },
+    );
+    const msNoPt = await db.memberships.where('orderId').equals(oNoPt.id).toArray();
+    expect(msNoPt[0].pt).toBe(true);
+    expect(msNoPt[0].trainerId).toBeUndefined();
+
+    // Hai dòng cùng gói PT nhưng khác trainerId không bị gộp thành 1 dòng
+    expect(sameLine(mkItem({ trainerId: 'pt-1' }), mkItem({ trainerId: 'pt-2' }))).toBe(false);
+
+    await cancelOrder(o.id);
+    expect(typeof (await db.memberships.get(ms[0].id))?.cancelledAt).toBe('number');
+  });
 });
