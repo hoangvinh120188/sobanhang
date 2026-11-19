@@ -1,5 +1,6 @@
-import { db, type Order, type OrderItem, type PaymentMethod } from '../db/schema';
+import { db, type Membership, type Order, type OrderItem, type PaymentMethod } from '../db/schema';
 import { addDebtEntry } from './debt';
+import { planEndDay, renewalStart } from './membership';
 import { canDo } from './orderState';
 import { moveStock } from './stock';
 import { dayKey, stamp, uid } from './util';
@@ -12,13 +13,15 @@ export function sameModifiers(a: OrderItem['modifiers'], b: OrderItem['modifiers
   return a.length === b.length && a.every((m, i) => m.name === b[i].name && m.price === b[i].price);
 }
 
-/** Hai dòng giống nhau khi cùng món, cùng size/topping và cùng ghi chú (trim, không phân biệt hoa thường). */
+/** Hai dòng giống nhau khi cùng món, cùng tên/giá, cùng size/topping và cùng ghi chú (trim, không phân biệt hoa thường). */
 export function sameLine(
-  a: Pick<OrderItem, 'productId' | 'modifiers' | 'note'>,
-  b: Pick<OrderItem, 'productId' | 'modifiers' | 'note'>,
+  a: Pick<OrderItem, 'productId' | 'modifiers' | 'note'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
+  b: Pick<OrderItem, 'productId' | 'modifiers' | 'note'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
 ): boolean {
   return (
     a.productId === b.productId &&
+    (a.name === undefined || b.name === undefined || a.name === b.name) &&
+    (a.price === undefined || b.price === undefined || a.price === b.price) &&
     sameModifiers(a.modifiers, b.modifiers) &&
     normalizeNote(a.note).toLowerCase() === normalizeNote(b.note).toLowerCase()
   );
@@ -155,7 +158,7 @@ export async function saveOpenOrder(draft: OrderDraft): Promise<Order> {
   });
 }
 
-/** Thanh toán: chốt đơn, trừ kho, ghi nợ nếu bán chịu — tất cả trong một transaction. */
+/** Thanh toán: chốt đơn, trừ kho, ghi nợ nếu bán chịu, tạo gói hội viên nếu có — tất cả trong một transaction. */
 export async function payOrder(
   draft: OrderDraft,
   pay: { method: PaymentMethod; cashReceived?: number },
@@ -164,10 +167,16 @@ export async function payOrder(
   if (pay.method === 'debt' && !draft.customerId) throw new Error('Bán ghi nợ cần chọn khách hàng');
   return db.transaction(
     'rw',
-    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries],
+    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships],
     async () => {
       const at = Date.now();
       const built = await buildOrder(draft, at);
+      const itemProducts = await Promise.all(built.items.map((it) => db.products.get(it.productId)));
+      const hasPlan = itemProducts.some((p) => !!p?.plan);
+      if (hasPlan && !built.customerId) {
+        throw new Error('Gói tập cần chọn hội viên');
+      }
+
       const items = opts?.serving ? built.items.map((i) => ({ ...i, sentQty: i.qty })) : built.items;
       const order: Order = {
         ...built,
@@ -178,6 +187,35 @@ export async function payOrder(
         paidAt: at,
         ...(opts?.serving ? { serving: 'waiting' as const } : {}),
       };
+
+      const createdMemberships: Membership[] = [];
+      if (hasPlan) {
+        const today = dayKey(at);
+        const pool = await db.memberships.where('customerId').equals(order.customerId!).toArray();
+        for (let idx = 0; idx < order.items.length; idx++) {
+          const it = order.items[idx];
+          const plan = itemProducts[idx]?.plan;
+          if (!plan) continue;
+          const hasSessions = plan.sessions !== undefined;
+          const startDay = renewalStart(pool, hasSessions, today);
+          const endDay = planEndDay(startDay, plan.months * it.qty);
+          const membership: Membership = {
+            ...stamp(at),
+            customerId: order.customerId!,
+            productId: it.productId,
+            orderId: order.id,
+            name: it.name,
+            startDay,
+            endDay,
+            ...(hasSessions ? { sessionsTotal: plan.sessions! * it.qty } : {}),
+            sessionsUsed: 0,
+            pausedDays: 0,
+          };
+          createdMemberships.push(membership);
+          pool.push(membership);
+        }
+      }
+
       await db.orders.put(order);
       for (const it of order.items) {
         await moveStock(it.productId, -it.qty, 'sale', { refId: order.id, at });
@@ -189,16 +227,19 @@ export async function payOrder(
           at,
         });
       }
+      if (createdMemberships.length > 0) {
+        await db.memberships.bulkAdd(createdMemberships);
+      }
       return order;
     },
   );
 }
 
-/** Huỷ đơn. Đơn đã thanh toán thì hoàn lại kho và trừ lại nợ. */
+/** Huỷ đơn. Đơn đã thanh toán thì hoàn lại kho, trừ lại nợ và huỷ gói hội viên (nếu có). */
 export async function cancelOrder(orderId: string): Promise<void> {
   await db.transaction(
     'rw',
-    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries],
+    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships],
     async () => {
       const order = await db.orders.get(orderId);
       if (!order || !canDo(order, 'cancel')) return;
@@ -218,6 +259,12 @@ export async function cancelOrder(orderId: string): Promise<void> {
             note: `Huỷ đơn ${order.code}`,
             at,
           });
+        }
+        const memberships = await db.memberships.where('orderId').equals(order.id).toArray();
+        for (const m of memberships) {
+          if (!m.cancelledAt) {
+            await db.memberships.update(m.id, { cancelledAt: at, updatedAt: at });
+          }
         }
       }
       await db.orders.update(orderId, { status: 'cancelled', cancelledAt: at, updatedAt: at });

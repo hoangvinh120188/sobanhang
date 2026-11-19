@@ -54,11 +54,48 @@ export function summarize(input: SummarizeShiftInput, range: ShiftRange): ShiftS
   for (const c of input.cashEntries) {
     if (c.deletedAt || c.at < range.from || c.at > range.to) continue;
     if (c.type === 'in') cashIn += c.amount;
-    else if (c.type === 'out') cashOut += c.amount;
+    else if (c.type === 'out' && c.paidFrom !== 'outside') cashOut += c.amount;
   }
 
   const expectedCash = Math.round(input.openingCash) + cashSales + debtCollected + cashIn - cashOut - cashRefunds;
   return { cashSales, transferSales, debtCollected, cashIn, cashOut, cashRefunds, expectedCash, orderCount };
+}
+
+export interface CategoryAmount {
+  category: string;
+  amount: number;
+}
+
+export interface ShiftCashOutDetails {
+  byCategory: CategoryAmount[];
+  outsideTotal: number;
+}
+
+/** Tổng hợp chi từ két theo loại và tổng chi trả ngoài trong khoảng [from, to]. */
+export function summarizeShiftCashOut(cashEntries: CashEntry[], range: ShiftRange): ShiftCashOutDetails {
+  const map = new Map<string, number>();
+  let outsideTotal = 0;
+  for (const c of cashEntries) {
+    if (c.deletedAt || c.type !== 'out' || c.at < range.from || c.at > range.to) continue;
+    if (c.paidFrom === 'outside') {
+      outsideTotal += c.amount;
+      continue;
+    }
+    const cat = c.category?.trim() || 'Khác';
+    map.set(cat, (map.get(cat) ?? 0) + c.amount);
+  }
+  const byCategory = [...map.entries()]
+    .map(([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category, 'vi'));
+  return { byCategory, outsideTotal };
+}
+
+/** Đọc các khoản chi trong khoảng thời gian của ca để phân loại chi từ két. */
+export async function shiftCashOutDetails(shift: Shift, now = Date.now()): Promise<ShiftCashOutDetails> {
+  const from = shift.openedAt;
+  const to = Math.max(from, shift.closedAt ?? now);
+  const entries = await db.cashEntries.where('at').between(from, to, true, true).toArray();
+  return summarizeShiftCashOut(entries, { from, to });
 }
 
 /** Lấy ca đang mở (chưa chốt và chưa xoá mềm). */
@@ -68,10 +105,11 @@ export async function getOpenShift(): Promise<Shift | undefined> {
 }
 
 /** Mở ca mới với số tiền lẻ có sẵn trong két (VND nguyên >= 0). */
-export async function openShift(openingCash: number): Promise<Shift> {
+export async function openShift(openingCash: number, staffName?: string): Promise<Shift> {
   if (!Number.isInteger(openingCash) || openingCash < 0) {
     throw new Error('Tiền đầu ca phải là số nguyên không âm');
   }
+  const cleanStaff = staffName?.trim();
   return db.transaction('rw', db.shifts, async () => {
     const existing = await getOpenShift();
     if (existing) throw new Error('Đang có ca chưa chốt');
@@ -80,6 +118,7 @@ export async function openShift(openingCash: number): Promise<Shift> {
       ...stamp(at),
       openedAt: at,
       openingCash,
+      ...(cleanStaff ? { staffName: cleanStaff } : {}),
     };
     await db.shifts.add(shift);
     return shift;

@@ -1,9 +1,9 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { stripDiacritics } from '../domain/util';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
-export type BusinessType = 'cart' | 'cafe' | 'retail';
+export type BusinessType = 'cart' | 'cafe' | 'retail' | 'gym';
 
 export interface Modules {
   tables: boolean;
@@ -42,6 +42,10 @@ export interface Settings {
   kitchenScreen?: boolean;
   /** Danh sách ghi chú nhanh cho từng món. Không có = mặc định theo loại hình */
   quickNotes?: string[];
+  /** Tên các cấp độ học viên (phòng gym). Không có / rỗng = không chia cấp */
+  memberLevels?: string[];
+  /** Danh sách loại chi. Không có = mặc định theo loại hình */
+  expenseCategories?: string[];
 }
 
 /** Trường chung của mọi bản ghi; deletedAt = xóa mềm. */
@@ -59,6 +63,12 @@ export interface Category extends Base {
   quickNotes?: string[];
 }
 
+export interface ProductPlan {
+  months: number;
+  sessions?: number;
+  levelPrices?: Record<string, number>;
+}
+
 export interface Product extends Base {
   name: string;
   categoryId?: string;
@@ -74,6 +84,8 @@ export interface Product extends Base {
   image?: string;
   sortOrder: number;
   modifierGroupIds: string[];
+  /** Có = món này là gói tập */
+  plan?: ProductPlan;
 }
 
 export interface ModifierOption {
@@ -143,6 +155,28 @@ export interface Customer extends Base {
   note: string;
   /** Số nợ hiện tại (cache của tổng debtEntries) */
   debt: number;
+  /** Cấp độ hội viên (phòng gym) */
+  level?: string;
+  /** Ngày sinh, YYYY-MM-DD */
+  birthday?: string;
+}
+
+export interface Membership extends Base {
+  customerId: string;
+  productId: string;
+  orderId: string;
+  /** Tên gói chụp lúc bán, ví dụ "Gói 3 tháng · Sinh viên" */
+  name: string;
+  /** Ngày bắt đầu và ngày cuối cùng còn tập được (tính cả ngày này), YYYY-MM-DD */
+  startDay: string;
+  endDay: string;
+  /** Có = gói theo buổi */
+  sessionsTotal?: number;
+  sessionsUsed: number;
+  /** Đang bảo lưu từ ngày này */
+  pausedFrom?: string;
+  pausedDays: number;
+  cancelledAt?: number;
 }
 
 export interface DebtEntry extends Base {
@@ -186,6 +220,10 @@ export interface CashEntry extends Base {
   amount: number;
   note: string;
   at: number;
+  /** Loại chi/thu (Tiền điện, Tiền nước...). Không có = "Khác" */
+  category?: string;
+  /** Chi từ két ('drawer') hay chủ trả ngoài ('outside'). Không có = 'drawer' */
+  paidFrom?: 'drawer' | 'outside';
 }
 
 export interface ShiftSummary {
@@ -207,6 +245,8 @@ export interface Shift extends Base {
   countedCash?: number;
   summary?: ShiftSummary;
   note?: string;
+  /** Tên người trực ca */
+  staffName?: string;
 }
 
 export class ShopDB extends Dexie {
@@ -223,11 +263,13 @@ export class ShopDB extends Dexie {
   stockMovements!: EntityTable<StockMovement, 'id'>;
   cashEntries!: EntityTable<CashEntry, 'id'>;
   shifts!: EntityTable<Shift, 'id'>;
+  memberships!: EntityTable<Membership, 'id'>;
 
   constructor(name = 'quanly-shop') {
     super(name);
     // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket, kitchenScreen,
-    // callNumber, serving, servedAt, Category.quickNotes) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
+    // callNumber, serving, servedAt, Category.quickNotes, memberLevels, plan, level, birthday,
+    // expenseCategories, CashEntry.category, CashEntry.paidFrom, Shift.staffName) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
     this.version(1).stores({
       settings: 'id',
       categories: 'id, sortOrder',
@@ -243,6 +285,9 @@ export class ShopDB extends Dexie {
     });
     this.version(2).stores({
       shifts: 'id, openedAt, closedAt',
+    });
+    this.version(3).stores({
+      memberships: 'id, customerId, orderId, endDay',
     });
   }
 }
@@ -263,18 +308,21 @@ export const TABLE_NAMES = [
   'stockMovements',
   'cashEntries',
   'shifts',
+  'memberships',
 ] as const;
 
 export const MODULE_PRESETS: Record<BusinessType, Modules> = {
   cart: { tables: false, callNumber: false, modifiers: true, stock: false, barcode: false, debt: false },
   cafe: { tables: false, callNumber: true, modifiers: true, stock: false, barcode: false, debt: false },
   retail: { tables: false, callNumber: false, modifiers: false, stock: true, barcode: true, debt: true },
+  gym: { tables: false, callNumber: false, modifiers: false, stock: true, barcode: false, debt: true },
 };
 
 export const BUSINESS_LABELS: Record<BusinessType, string> = {
   cart: 'Xe cafe / tiệm bánh mì',
   cafe: 'Quán cafe, quán ăn',
   retail: 'Tạp hóa, gia dụng, điện nước',
+  gym: 'Phòng tập gym',
 };
 
 export function defaultSettings(): Settings {
@@ -296,6 +344,7 @@ const DEFAULT_QUICK_NOTES: Record<BusinessType, readonly string[]> = {
   cart: ['Ít đá', 'Không đá', 'Ít ngọt', 'Không đường', 'Không hành', 'Không ớt', 'Mang đi'],
   cafe: ['Ít đá', 'Không đá', 'Ít ngọt', 'Không đường', 'Không hành', 'Không ớt', 'Mang đi'],
   retail: [],
+  gym: [],
 };
 
 const DRINK_QUICK_NOTES: readonly string[] = ['Ít đá', 'Không đá', 'Đá riêng', 'Ít ngọt', 'Không đường', 'Mang đi'];
@@ -320,8 +369,8 @@ export function quickNotesForCategory(
 ): string[] {
   if (!category) return quickNotesOf(settings);
   if (category.quickNotes !== undefined) return [...category.quickNotes];
-  // Tiệm bán lẻ (điện nước, tạp hóa) có nhóm như "Đồ nước": không đoán theo tên, tránh hiện "Ít đá"
-  if (settings.businessType === 'retail') return quickNotesOf(settings);
+  // Tiệm bán lẻ và phòng gym không đoán ghi chú đồ uống/món ăn theo tên nhóm
+  if (settings.businessType === 'retail' || settings.businessType === 'gym') return quickNotesOf(settings);
   const normalized = stripDiacritics(category.name)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
@@ -332,4 +381,33 @@ export function quickNotesForCategory(
     if (hasKeyword(padded, FOOD_KEYWORDS)) return [...FOOD_QUICK_NOTES];
   }
   return quickNotesOf(settings);
+}
+
+export const DEFAULT_EXPENSE_CATEGORIES: readonly string[] = [
+  'Tiền điện',
+  'Tiền nước',
+  'Mặt bằng',
+  'Lương nhân viên',
+  'Mua đồ dùng',
+  'Internet',
+  'Sửa chữa',
+  'Khác',
+];
+
+export const DEFAULT_GYM_EXPENSE_CATEGORIES: readonly string[] = [
+  'Tiền điện',
+  'Tiền nước',
+  'Mặt bằng',
+  'Lương nhân viên',
+  'Mua đồ dùng',
+  'Internet',
+  'Sửa chữa',
+  'Sửa máy tập',
+  'Khác',
+];
+
+/** Danh sách loại chi theo cài đặt hoặc mặc định của loại hình tiệm. */
+export function expenseCategoriesOf(s: Pick<Settings, 'expenseCategories' | 'businessType'>): string[] {
+  if (s.expenseCategories !== undefined) return [...s.expenseCategories];
+  return s.businessType === 'gym' ? [...DEFAULT_GYM_EXPENSE_CATEGORIES] : [...DEFAULT_EXPENSE_CATEGORIES];
 }

@@ -3,13 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { startKitchenLink, useKitchenLink } from '../../cloud/kitchenLink';
 import { useCategories, useModifierGroups, useOpenOrders, useProducts, useSettings, useWaitingOrders } from '../../db/hooks';
-import { db, quickNotesForCategory, type Order, type Product } from '../../db/schema';
+import { db, quickNotesForCategory, type Membership, type Order, type Product } from '../../db/schema';
+import { memberSummary } from '../../domain/membership';
 import { fmt, vnd } from '../../domain/money';
 import { calcTotals } from '../../domain/order';
 import { canDo } from '../../domain/orderState';
 import { summarize } from '../../domain/report';
 import { orderNumber } from '../../domain/serving';
-import { matches, startOfDay } from '../../domain/util';
+import { dayKey, matches, startOfDay } from '../../domain/util';
 import { CATEGORY_COLORS, categoryColor } from '../../ui/categoryColor';
 import { toast } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
@@ -19,6 +20,7 @@ import { BarcodeScanner, scannerSupported } from './BarcodeScanner';
 import { CartPanel } from './CartPanel';
 import { cartCount, useCart } from './cartStore';
 import { FirstGuide, isGuideDone } from './FirstGuide';
+import { LevelPicker } from './LevelPicker';
 import { ModifierPicker } from './ModifierPicker';
 import { OpenOrdersModal } from './OpenOrdersModal';
 import { PayModal } from './PayModal';
@@ -49,6 +51,7 @@ export function PosPage() {
   const [cat, setCat] = useState('all');
   const [q, setQ] = useState('');
   const [picking, setPicking] = useState<Product | null>(null);
+  const [pickingPlan, setPickingPlan] = useState<Product | null>(null);
   const [showCart, setShowCart] = useState(false);
   const [showOpen, setShowOpen] = useState(false);
   const [showWaiting, setShowWaiting] = useState(false);
@@ -95,8 +98,36 @@ export function PosPage() {
   const groupsOf = (p: Product) =>
     settings.modules.modifiers ? groups.filter((g) => p.modifierGroupIds.includes(g.id) && g.options.length > 0) : [];
 
+  const memberLevels = settings.businessType === 'gym' ? (settings.memberLevels ?? []) : [];
+
+  const currentMember = useLiveQuery(
+    async () => (cart.customerId ? ((await db.customers.get(cart.customerId)) ?? null) : null),
+    [cart.customerId],
+  );
+
+  const expiringCount =
+    useLiveQuery(async () => {
+      if (settings.businessType !== 'gym') return 0;
+      const [customers, memberships] = await Promise.all([db.customers.toArray(), db.memberships.toArray()]);
+      const todayKey = dayKey(Date.now());
+      const byCustomer = new Map<string, Membership[]>();
+      for (const m of memberships) {
+        if (m.deletedAt) continue;
+        const list = byCustomer.get(m.customerId);
+        if (list) list.push(m);
+        else byCustomer.set(m.customerId, [m]);
+      }
+      let n = 0;
+      for (const c of customers) {
+        if (c.deletedAt) continue;
+        if (memberSummary(byCustomer.get(c.id) ?? [], todayKey).status === 'expiring') n++;
+      }
+      return n;
+    }, [settings.businessType]) ?? 0;
+
   const tap = (p: Product) => {
-    if (groupsOf(p).length > 0) setPicking(p);
+    if (p.plan && memberLevels.length > 0) setPickingPlan(p);
+    else if (groupsOf(p).length > 0) setPicking(p);
     else cart.add(p);
   };
 
@@ -211,6 +242,15 @@ export function PosPage() {
               <Icon name="right" size={16} className="text-stone-500" />
             </span>
           </Link>
+          {settings.businessType === 'gym' && expiringCount > 0 && (
+            <Link
+              to="/customers?filter=expiring"
+              className="mt-2 flex min-h-11 items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 transition-colors duration-150 hover:bg-amber-100"
+            >
+              <span className="truncate tabular-nums">{expiringCount} hội viên sắp hết hạn</span>
+              <Icon name="right" size={16} className="shrink-0 text-amber-700" />
+            </Link>
+          )}
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-3">
             <button className={`chip ${cat === 'all' ? 'chip-on' : ''}`} onClick={() => setCat('all')}>
               Tất cả
@@ -330,6 +370,15 @@ export function PosPage() {
             />
           </div>
         </Modal>
+      )}
+      {pickingPlan && (
+        <LevelPicker
+          product={pickingPlan}
+          levels={memberLevels}
+          memberName={currentMember?.name}
+          memberLevel={currentMember?.level}
+          onClose={() => setPickingPlan(null)}
+        />
       )}
       {picking && (
         <ModifierPicker

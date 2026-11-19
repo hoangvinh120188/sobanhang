@@ -11,7 +11,16 @@ import {
 } from '../db/schema';
 import { collectDebt } from './debt';
 import { cancelOrder, payOrder, saveOpenOrder } from './order';
-import { closeShift, getOpenShift, listClosedShifts, openShift, shiftSummary, summarize } from './shift';
+import {
+  closeShift,
+  getOpenShift,
+  listClosedShifts,
+  openShift,
+  shiftCashOutDetails,
+  shiftSummary,
+  summarize,
+  summarizeShiftCashOut,
+} from './shift';
 import { stamp } from './util';
 
 function makeOrder(over: Partial<Order> = {}): Order {
@@ -295,5 +304,84 @@ describe('mở và chốt ca với DB', () => {
 
     expect(await db.shifts.count()).toBe(0);
     expect((await db.settings.get('main'))?.shopName).toBe('Tiệm cũ');
+  });
+});
+
+describe('chi ngoài két, chi theo loại và tên người trực', () => {
+  it('chi outside không trừ vào tiền phải có; chi không có paidFrom vẫn trừ như cũ', () => {
+    const range = { from: 1_000, to: 2_000 };
+    const s = summarize(
+      {
+        openingCash: 200_000,
+        orders: [makeOrder({ total: 100_000, paymentMethod: 'cash', paidAt: 1_500 })],
+        debtEntries: [],
+        cashEntries: [
+          makeCash({ type: 'out', amount: 500_000, category: 'Tiền điện', paidFrom: 'outside', at: 1_200 }),
+          makeCash({ type: 'out', amount: 20_000, category: 'Tiền nước', paidFrom: 'drawer', at: 1_300 }),
+          makeCash({ type: 'out', amount: 15_000, note: 'Chi cũ không có paidFrom', at: 1_400 }),
+        ],
+      },
+      range,
+    );
+    expect(s.cashOut).toBe(35_000);
+    expect(s.expectedCash).toBe(265_000);
+  });
+
+  it('summarizeShiftCashOut gom chi từ két theo loại, bỏ qua outside và bản ghi cũ vào Khác', () => {
+    const range = { from: 1_000, to: 2_000 };
+    const details = summarizeShiftCashOut(
+      [
+        makeCash({ type: 'out', amount: 500_000, category: 'Tiền điện', paidFrom: 'outside', at: 1_100 }),
+        makeCash({ type: 'out', amount: 30_000, category: 'Tiền nước', paidFrom: 'drawer', at: 1_200 }),
+        makeCash({ type: 'out', amount: 20_000, category: 'Tiền nước', at: 1_300 }),
+        makeCash({ type: 'out', amount: 15_000, at: 1_400 }),
+        makeCash({ type: 'in', amount: 40_000, at: 1_450 }),
+        makeCash({ type: 'out', amount: 99_000, category: 'Sửa chữa', at: 1_500, deletedAt: 1_600 }),
+      ],
+      range,
+    );
+    expect(details.outsideTotal).toBe(500_000);
+    expect(details.byCategory).toEqual([
+      { category: 'Tiền nước', amount: 50_000 },
+      { category: 'Khác', amount: 15_000 },
+    ]);
+  });
+
+  it('mở ca lưu tên người trực và chốt ca với DB không trừ chi outside', async () => {
+    const p = await addProduct({ price: 100_000 });
+    const shift = await openShift(200_000, '  Lan  ');
+    expect(shift.staffName).toBe('Lan');
+
+    await payOrder({ items: [item(p, 1)], discount: 0 }, { method: 'cash' });
+    const now = Date.now();
+    await db.cashEntries.add({
+      ...stamp(now),
+      type: 'out',
+      amount: 500_000,
+      note: 'Đóng tiền điện',
+      category: 'Tiền điện',
+      paidFrom: 'outside',
+      at: now,
+    });
+    await db.cashEntries.add({
+      ...stamp(now),
+      type: 'out',
+      amount: 30_000,
+      note: 'Mua nước',
+      category: 'Tiền nước',
+      paidFrom: 'drawer',
+      at: now,
+    });
+
+    const closed = await closeShift(shift.id, 270_000);
+    expect(closed.staffName).toBe('Lan');
+    expect(closed.summary?.cashOut).toBe(30_000);
+    expect(closed.summary?.expectedCash).toBe(270_000);
+
+    const details = await shiftCashOutDetails(closed);
+    expect(details).toEqual({
+      byCategory: [{ category: 'Tiền nước', amount: 30_000 }],
+      outsideTotal: 500_000,
+    });
   });
 });

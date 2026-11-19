@@ -30,7 +30,8 @@ function BackupReminder() {
 }
 
 export function Shell() {
-  const items = navItems(useSettings().modules);
+  const settings = useSettings();
+  const items = navItems(settings.modules, settings.businessType);
   return (
     <div className="flex h-full flex-col md:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">

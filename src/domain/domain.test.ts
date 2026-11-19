@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, parseBackup, restoreBackup } from '../backup/backup';
-import { db, defaultSettings, type OrderItem, type Product } from '../db/schema';
+import { db, defaultSettings, MODULE_PRESETS, type OrderItem, type Product } from '../db/schema';
+import { seedSampleData } from '../db/seed';
 import { collectDebt } from './debt';
 import { cashSuggestions, fmt, parseMoney } from './money';
 import { calcTotals, cancelOrder, payOrder, saveOpenOrder } from './order';
@@ -220,5 +221,123 @@ describe('sao lưu', () => {
     expect(() => parseBackup('không phải json')).toThrow();
     expect(() => parseBackup('{"app":"khac","data":{}}')).toThrow();
     expect(() => parseBackup('{"app":"quanly-shop","schemaVersion":99,"data":{}}')).toThrow();
+  });
+
+  it('khôi phục file sao lưu schemaVersion 2 không có memberships thành công', async () => {
+    await db.memberships.add({
+      ...stamp(),
+      customerId: 'old-c',
+      productId: 'old-p',
+      orderId: 'old-o',
+      name: 'Gói cũ',
+      startDay: '2026-11-01',
+      endDay: '2026-11-30',
+      sessionsUsed: 0,
+      pausedDays: 0,
+    });
+    const v2Json = JSON.stringify({
+      app: 'quanly-shop',
+      schemaVersion: 2,
+      exportedAt: 1_700_000_000_000,
+      data: {
+        settings: [{ ...defaultSettings(), shopName: 'Tiệm v2', onboarded: true }],
+        categories: [],
+        products: [],
+        modifierGroups: [],
+        diningTables: [],
+        orders: [],
+        customers: [{ ...stamp(), name: 'Chị Hoa', phone: '0900000002', note: '', debt: 0 }],
+        debtEntries: [],
+        purchases: [],
+        stockMovements: [],
+        cashEntries: [],
+        shifts: [],
+      },
+    });
+    const parsed = parseBackup(v2Json);
+    await restoreBackup(parsed);
+    expect((await db.settings.get('main'))?.shopName).toBe('Tiệm v2');
+    expect(await db.customers.count()).toBe(1);
+    expect(await db.memberships.count()).toBe(0);
+  });
+
+  it('xuất rồi khôi phục giữ nguyên memberships và dữ liệu gym', async () => {
+    await db.settings.put({
+      ...defaultSettings(),
+      shopName: 'Gym Sức Khoẻ',
+      onboarded: true,
+      businessType: 'gym',
+      modules: { ...MODULE_PRESETS.gym },
+      memberLevels: ['Thường', 'Sinh viên', 'VIP'],
+    });
+    const plan = await addProduct({
+      name: 'Gói 3 tháng',
+      price: 800_000,
+      cost: 0,
+      unit: 'gói',
+      trackStock: false,
+      stock: 0,
+      plan: { months: 3, levelPrices: { 'Sinh viên': 680_000, VIP: 1_040_000 } },
+    });
+    const member = {
+      ...stamp(),
+      name: 'Anh Tuấn',
+      phone: '0900000003',
+      note: '',
+      debt: 0,
+      level: 'Sinh viên',
+      birthday: '2000-05-10',
+    };
+    await db.customers.add(member);
+    await payOrder(
+      {
+        items: [item(plan, 1)],
+        discount: 0,
+        customerId: member.id,
+        customerName: member.name,
+      },
+      { method: 'cash' },
+    );
+
+    const before = await exportBackup();
+    expect(before.schemaVersion).toBe(3);
+    expect(before.data.memberships).toHaveLength(1);
+
+    await db.delete();
+    await db.open();
+    await restoreBackup(parseBackup(JSON.stringify(before)));
+
+    const after = await exportBackup();
+    expect(after.data).toEqual(before.data);
+  });
+});
+
+describe('dữ liệu mẫu gym', () => {
+  it('tạo đúng nhóm Gói tập, Đồ uống và giá theo 3 cấp độ', async () => {
+    await seedSampleData('gym');
+    const cats = await db.categories.orderBy('sortOrder').toArray();
+    expect(cats.map((c) => c.name)).toEqual(['Gói tập', 'Đồ uống', 'Dụng cụ']);
+
+    const products = await db.products.toArray();
+    const plans = products.filter((p) => !!p.plan);
+    const drinks = products.filter((p) => !p.plan);
+    expect(plans).toHaveLength(5);
+    expect(drinks).toHaveLength(7);
+    expect(plans.every((p) => p.trackStock === false)).toBe(true);
+    expect(drinks.every((p) => p.trackStock === true)).toBe(true);
+
+    const oneMonth = plans.find((p) => p.name === 'Gói 1 tháng')!;
+    expect(oneMonth.price).toBe(300_000);
+    expect(oneMonth.plan).toEqual({
+      months: 1,
+      levelPrices: { Thường: 300_000, 'Sinh viên': 255_000, VIP: 390_000 },
+    });
+
+    const sessPlan = plans.find((p) => p.name === 'Gói 12 buổi trong 2 tháng')!;
+    expect(sessPlan.plan).toEqual({
+      months: 2,
+      sessions: 12,
+      levelPrices: { Thường: 250_000, 'Sinh viên': 213_000, VIP: 325_000 },
+    });
   });
 });

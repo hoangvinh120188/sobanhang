@@ -1,18 +1,234 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { useCustomers } from '../../db/hooks';
-import { db } from '../../db/schema';
+import { useSearchParams } from 'react-router-dom';
+import { useCustomers, useMemberships, useSettings } from '../../db/hooks';
+import { db, type Membership } from '../../db/schema';
 import { collectDebt } from '../../domain/debt';
+import {
+  daysLeft,
+  fmtShortDay,
+  memberSummary,
+  sessionsLeft,
+  type MemberSummaryStatus,
+} from '../../domain/membership';
 import { vnd } from '../../domain/money';
-import { fmtDateTime, matches } from '../../domain/util';
+import { dayKey, fmtDateTime, matches } from '../../domain/util';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Empty, Field, MoneyInput, SearchBox } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
 import { Modal } from '../../ui/Modal';
 import { createCustomer } from './CustomerPicker';
+import { MEMBER_STATUS_META, MemberDetail } from './MemberDetail';
 
 export function CustomersPage() {
+  const settings = useSettings();
+  if (settings.businessType === 'gym') return <GymMembersPage />;
+  return <RetailCustomersPage />;
+}
+
+type MemberFilter = 'all' | 'active' | 'expiring' | 'expired';
+
+const FILTER_OPTIONS: { id: MemberFilter; label: string }[] = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'active', label: 'Còn hạn' },
+  { id: 'expiring', label: 'Sắp hết' },
+  { id: 'expired', label: 'Hết hạn' },
+];
+
+const SORT_RANK: Record<MemberSummaryStatus, number> = {
+  expiring: 0,
+  active: 1,
+  paused: 2,
+  upcoming: 3,
+  expired: 4,
+  none: 5,
+};
+
+function GymMembersPage() {
+  const customers = useCustomers();
+  const memberships = useMemberships();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [q, setQ] = useState('');
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const paramFilter = searchParams.get('filter');
+  const filter: MemberFilter =
+    paramFilter === 'active' || paramFilter === 'expiring' || paramFilter === 'expired' ? paramFilter : 'all';
+
+  const setFilter = (f: MemberFilter) => {
+    if (f === 'all') setSearchParams({}, { replace: true });
+    else setSearchParams({ filter: f }, { replace: true });
+  };
+
+  const today = dayKey(Date.now());
+  const byCustomer = new Map<string, Membership[]>();
+  for (const m of memberships ?? []) {
+    const arr = byCustomer.get(m.customerId);
+    if (arr) arr.push(m);
+    else byCustomer.set(m.customerId, [m]);
+  }
+
+  const all = customers ?? [];
+  const enriched = all.map((c) => ({
+    customer: c,
+    summary: memberSummary(byCustomer.get(c.id) ?? [], today),
+  }));
+
+  const list = enriched
+    .filter(({ customer: c, summary }) => {
+      if (!matches(`${c.name} ${c.phone}`, q)) return false;
+      if (filter === 'active') return summary.status === 'active' || summary.status === 'expiring';
+      if (filter === 'expiring') return summary.status === 'expiring';
+      if (filter === 'expired') return summary.status === 'expired';
+      return true;
+    })
+    .sort((a, b) => {
+      const rankDiff = SORT_RANK[a.summary.status] - SORT_RANK[b.summary.status];
+      if (rankDiff !== 0) return rankDiff;
+      if (a.summary.status === 'expiring' && a.summary.current && b.summary.current) {
+        const dDiff = daysLeft(a.summary.current, today) - daysLeft(b.summary.current, today);
+        if (dDiff !== 0) return dDiff;
+      }
+      return a.customer.name.localeCompare(b.customer.name, 'vi');
+    });
+
+  return (
+    <Page
+      title="Hội viên"
+      back="/more"
+      actions={
+        <button className="btn-primary mr-2 shrink-0 px-3 whitespace-nowrap" onClick={() => setAdding(true)}>
+          <Icon name="plus" size={20} /> Thêm
+        </button>
+      }
+      toolbar={
+        <div className="flex flex-col gap-3">
+          <SearchBox value={q} onChange={setQ} placeholder="Tìm tên hoặc số điện thoại" />
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+            {FILTER_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                className={`chip ${filter === opt.id ? 'chip-on' : ''}`}
+                onClick={() => setFilter(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      }
+    >
+      {customers && all.length === 0 && <Empty>Chưa có hội viên nào.</Empty>}
+      {all.length > 0 && list.length === 0 && <Empty>Không tìm thấy.</Empty>}
+      <div className="card divide-y divide-stone-100">
+        {list.map(({ customer: c, summary }) => {
+          const meta = MEMBER_STATUS_META[summary.status];
+          const cur = summary.current;
+          const subParts = [c.phone, c.level, c.debt > 0 ? `Nợ ${vnd(c.debt)}` : null].filter(Boolean);
+          let detailText = '';
+          if (cur) {
+            const leftS = sessionsLeft(cur);
+            if (leftS !== undefined) {
+              detailText =
+                summary.status === 'expired' && cur.endDay < today && leftS > 0
+                  ? `đến ${fmtShortDay(cur.endDay)}`
+                  : `còn ${leftS} buổi`;
+            } else {
+              detailText = `đến ${fmtShortDay(summary.endDay ?? cur.endDay)}`;
+            }
+          }
+          return (
+            <button
+              key={c.id}
+              className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-stone-50"
+              onClick={() => setViewing(c.id)}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-stone-900">{c.name}</span>
+                {subParts.length > 0 && (
+                  <span className="block truncate text-sm text-stone-500">{subParts.join(' · ')}</span>
+                )}
+              </span>
+              <span className="flex shrink-0 flex-col items-end">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${meta.cls}`}>
+                  {meta.label}
+                </span>
+                {detailText && <span className="mt-1 text-xs text-stone-500 tabular-nums">{detailText}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {adding && <MemberForm onClose={() => setAdding(false)} />}
+      {viewing && <MemberDetail customerId={viewing} onClose={() => setViewing(null)} />}
+    </Page>
+  );
+}
+
+function MemberForm({ onClose }: { onClose: () => void }) {
+  const settings = useSettings();
+  const levels = settings.memberLevels ?? [];
+  const today = dayKey(Date.now());
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [level, setLevel] = useState(levels[0] ?? '');
+  const [birthday, setBirthday] = useState('');
+
+  const save = async () => {
+    if (!name.trim()) return toast('Chưa nhập tên hội viên', 'error');
+    await createCustomer(name, phone, {
+      level: level || undefined,
+      birthday: birthday || undefined,
+    });
+    onClose();
+  };
+
+  return (
+    <Modal
+      title="Thêm hội viên"
+      onClose={onClose}
+      footer={
+        <button className="btn-primary w-full" onClick={() => void save()}>
+          Lưu
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="Tên hội viên">
+          <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Số điện thoại (không bắt buộc)">
+          <input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </Field>
+        {levels.length > 0 && (
+          <Field label="Cấp độ">
+            <select className="input" value={level} onChange={(e) => setLevel(e.target.value)}>
+              <option value="">Không có</option>
+              {levels.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Ngày sinh (không bắt buộc)">
+          <input
+            type="date"
+            className="input"
+            max={today}
+            value={birthday}
+            onChange={(e) => setBirthday(e.target.value)}
+          />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+function RetailCustomersPage() {
   const customers = useCustomers();
   const [q, setQ] = useState('');
   const [debtOnly, setDebtOnly] = useState(false);

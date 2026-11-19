@@ -1,7 +1,50 @@
 import { stamp, uid } from '../domain/util';
-import { db, type BusinessType, type Category, type DiningTable, type ModifierGroup, type Product } from './schema';
+import {
+  db,
+  type BusinessType,
+  type Category,
+  type DiningTable,
+  type ModifierGroup,
+  type Product,
+  type ProductPlan,
+} from './schema';
+
+export const DEFAULT_GYM_LEVELS = ['Thường', 'Sinh viên', 'VIP'] as const;
+
+const roundThousand = (n: number) => Math.round(n / 1_000) * 1_000;
+
+function gymLevelPrices(base: number): Record<string, number> {
+  return {
+    Thường: base,
+    'Sinh viên': roundThousand(base * 0.85),
+    VIP: roundThousand(base * 1.3),
+  };
+}
+
+type GymPlanSpec = [name: string, price: number, months: number, sessions?: number];
+
+const GYM_PLANS: GymPlanSpec[] = [
+  ['Gói 1 tháng', 300_000, 1],
+  ['Gói 3 tháng', 800_000, 3],
+  ['Gói 6 tháng', 1_500_000, 6],
+  ['Gói 12 tháng', 2_800_000, 12],
+  ['Gói 12 buổi trong 2 tháng', 250_000, 2, 12],
+];
 
 type SeedProduct = [name: string, price: number, cost: number, unit?: string, stock?: number];
+
+const GYM_DRINKS: SeedProduct[] = [
+  ['Nước suối', 10_000, 5_000, 'chai', 24],
+  ['Nước điện giải', 15_000, 8_000, 'chai', 24],
+  ['Whey 1 lần', 25_000, 15_000, 'lần', 20],
+];
+
+const GYM_EQUIPMENT: SeedProduct[] = [
+  ['Găng tay tập', 120_000, 70_000, 'đôi', 12],
+  ['Đai lưng', 250_000, 150_000, 'cái', 10],
+  ['Khăn tập', 40_000, 20_000, 'cái', 20],
+  ['Bình nước', 60_000, 35_000, 'cái', 15],
+];
 
 const F_AND_B: Record<string, SeedProduct[]> = {
   'Cà phê': [
@@ -105,51 +148,114 @@ export async function backfillSampleImages(): Promise<void> {
 /** Thêm dữ liệu mẫu theo loại hình để chủ tiệm dùng thử ngay. */
 export async function seedSampleData(type: BusinessType): Promise<void> {
   const retail = type === 'retail';
-  const groups: ModifierGroup[] = retail
-    ? []
-    : [
-        {
-          ...stamp(),
-          name: 'Size',
-          multi: false,
-          options: [
-            { id: uid(), name: 'Vừa', price: 0 },
-            { id: uid(), name: 'Lớn', price: 5_000 },
-          ],
-        },
-        {
-          ...stamp(),
-          name: 'Thêm',
-          multi: true,
-          options: [
-            { id: uid(), name: 'Thêm trứng', price: 5_000 },
-            { id: uid(), name: 'Thêm chả', price: 7_000 },
-          ],
-        },
-      ];
+  const groups: ModifierGroup[] =
+    retail || type === 'gym'
+      ? []
+      : [
+          {
+            ...stamp(),
+            name: 'Size',
+            multi: false,
+            options: [
+              { id: uid(), name: 'Vừa', price: 0 },
+              { id: uid(), name: 'Lớn', price: 5_000 },
+            ],
+          },
+          {
+            ...stamp(),
+            name: 'Thêm',
+            multi: true,
+            options: [
+              { id: uid(), name: 'Thêm trứng', price: 5_000 },
+              { id: uid(), name: 'Thêm chả', price: 7_000 },
+            ],
+          },
+        ];
 
   const categories: Category[] = [];
   const products: Product[] = [];
-  Object.entries(retail ? RETAIL : F_AND_B).forEach(([catName, items], ci) => {
-    const cat: Category = { ...stamp(), name: catName, sortOrder: ci };
-    categories.push(cat);
-    items.forEach(([name, price, cost, unit, stock], pi) => {
-      const groupIds = retail ? [] : catName === 'Bánh mì' ? [groups[1].id] : unit ? [] : [groups[0].id];
+
+  if (type === 'gym') {
+    const planCat: Category = { ...stamp(), name: 'Gói tập', sortOrder: 0 };
+    const drinkCat: Category = { ...stamp(), name: 'Đồ uống', sortOrder: 1 };
+    const equipCat: Category = { ...stamp(), name: 'Dụng cụ', sortOrder: 2 };
+    categories.push(planCat, drinkCat, equipCat);
+
+    GYM_PLANS.forEach(([name, price, months, sessions], pi) => {
+      const plan: ProductPlan = {
+        months,
+        ...(sessions !== undefined ? { sessions } : {}),
+        levelPrices: gymLevelPrices(price),
+      };
       products.push({
         ...stamp(),
         name,
-        categoryId: cat.id,
+        categoryId: planCat.id,
         price,
-        cost,
-        unit: unit ?? 'ly',
-        trackStock: retail,
-        stock: stock ?? 0,
-        lowStock: retail ? 5 : 0,
-        sortOrder: ci * 100 + pi,
-        modifierGroupIds: groupIds,
+        cost: 0,
+        unit: 'gói',
+        trackStock: false,
+        stock: 0,
+        lowStock: 0,
+        sortOrder: pi,
+        modifierGroupIds: [],
+        plan,
       });
     });
-  });
+
+    GYM_DRINKS.forEach(([name, price, cost, unit, stock], pi) => {
+      products.push({
+        ...stamp(),
+        name,
+        categoryId: drinkCat.id,
+        price,
+        cost,
+        unit: unit ?? 'chai',
+        trackStock: true,
+        stock: stock ?? 0,
+        lowStock: 5,
+        sortOrder: 100 + pi,
+        modifierGroupIds: [],
+      });
+    });
+
+    GYM_EQUIPMENT.forEach(([name, price, cost, unit, stock], pi) => {
+      products.push({
+        ...stamp(),
+        name,
+        categoryId: equipCat.id,
+        price,
+        cost,
+        unit: unit ?? 'cái',
+        trackStock: true,
+        stock: stock ?? 0,
+        lowStock: 5,
+        sortOrder: 200 + pi,
+        modifierGroupIds: [],
+      });
+    });
+  } else {
+    Object.entries(retail ? RETAIL : F_AND_B).forEach(([catName, items], ci) => {
+      const cat: Category = { ...stamp(), name: catName, sortOrder: ci };
+      categories.push(cat);
+      items.forEach(([name, price, cost, unit, stock], pi) => {
+        const groupIds = retail ? [] : catName === 'Bánh mì' ? [groups[1].id] : unit ? [] : [groups[0].id];
+        products.push({
+          ...stamp(),
+          name,
+          categoryId: cat.id,
+          price,
+          cost,
+          unit: unit ?? 'ly',
+          trackStock: retail,
+          stock: stock ?? 0,
+          lowStock: retail ? 5 : 0,
+          sortOrder: ci * 100 + pi,
+          modifierGroupIds: groupIds,
+        });
+      });
+    });
+  }
 
   // Tải ảnh trước, ngoài transaction (fetch trong transaction Dexie sẽ làm hỏng transaction)
   const images = await Promise.all(products.map((p) => loadSampleImage(p.name)));

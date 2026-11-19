@@ -8,3 +8,4 @@ dev-dist
 
 # Công cụ riêng của Claude (không thuộc app)
 .claude
+_ref/

@@ -21,7 +21,13 @@ export interface CartData {
 }
 
 interface CartState extends CartData {
-  add: (p: Product, modifiers?: OrderItem['modifiers'], qty?: number, note?: string) => void;
+  add: (
+    p: Product,
+    modifiers?: OrderItem['modifiers'],
+    qty?: number,
+    note?: string,
+    override?: { name?: string; price?: number },
+  ) => void;
   setQty: (itemId: string, qty: number) => void;
   setItemNote: (itemId: string, note: string) => void;
   splitItemNote: (itemId: string, note: string) => void;
@@ -147,12 +153,12 @@ export const useCart = create<CartState>()(
     (set) => ({
       ...emptyCart(),
 
-      add: (p, modifiers = [], qty = 1, note) =>
+      add: (p, modifiers = [], qty = 1, note, override) =>
         set((s) => ({
           items: addOrderLine(s.items, {
             productId: p.id,
-            name: p.name,
-            price: p.price,
+            name: override?.name ?? p.name,
+            price: override?.price ?? p.price,
             cost: p.cost,
             qty,
             modifiers,

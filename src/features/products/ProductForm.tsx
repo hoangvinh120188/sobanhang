@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useCategories, useModifierGroups, useSettings } from '../../db/hooks';
-import { db, type Product } from '../../db/schema';
+import { db, type Product, type ProductPlan } from '../../db/schema';
+import { fmt } from '../../domain/money';
 import { adjustStock } from '../../domain/stock';
 import { stamp } from '../../domain/util';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
@@ -13,24 +14,69 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
   const settings = useSettings();
   const categories = useCategories() ?? [];
   const groups = useModifierGroups() ?? [];
+  const defaultUnit = settings.businessType === 'retail' ? 'cái' : settings.businessType === 'gym' ? 'chai' : 'ly';
+  const showPlanOption = settings.businessType === 'gym' || !!product?.plan;
+  const memberLevels = settings.memberLevels ?? [];
   const [f, setF] = useState({
     name: product?.name ?? '',
     price: product?.price ?? 0,
     cost: product?.cost ?? 0,
     categoryId: product?.categoryId ?? '',
-    unit: product?.unit ?? (settings.businessType === 'retail' ? 'cái' : 'ly'),
+    unit: product?.unit ?? defaultUnit,
     barcode: product?.barcode ?? '',
-    trackStock: product?.trackStock ?? settings.modules.stock,
+    trackStock: product?.plan ? false : (product?.trackStock ?? settings.modules.stock),
     stock: 0,
     lowStock: product?.lowStock ?? 0,
     image: product?.image ?? '',
     modifierGroupIds: product?.modifierGroupIds ?? [],
+    isPlan: !!product?.plan,
+    planMonths: String(product?.plan?.months ?? 1),
+    planSessions: product?.plan?.sessions !== undefined ? String(product.plan.sessions) : '',
+    levelPrices: { ...(product?.plan?.levelPrices ?? {}) } as Record<string, number>,
   });
   const [scanning, setScanning] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
 
+  const togglePlan = (next: boolean) => {
+    setF((s) => ({
+      ...s,
+      isPlan: next,
+      trackStock: next ? false : settings.modules.stock,
+      unit: next && !product && (s.unit === 'chai' || s.unit === 'ly' || s.unit === 'cái')
+        ? 'gói'
+        : !next && !product && s.unit === 'gói'
+          ? defaultUnit
+          : s.unit,
+    }));
+  };
+
   const save = async () => {
     if (!f.name.trim()) return toast('Chưa nhập tên', 'error');
+    let plan: ProductPlan | undefined;
+    if (f.isPlan) {
+      const months = parseInt(f.planMonths.trim(), 10);
+      if (!Number.isFinite(months) || months < 1) {
+        return toast('Số tháng phải từ 1 trở lên', 'error');
+      }
+      let sessions: number | undefined;
+      if (f.planSessions.trim() !== '') {
+        sessions = parseInt(f.planSessions.trim(), 10);
+        if (!Number.isFinite(sessions) || sessions < 1) {
+          return toast('Số buổi phải từ 1 trở lên hoặc để trống', 'error');
+        }
+      }
+      const cleanLevelPrices: Record<string, number> = {};
+      for (const lvl of memberLevels) {
+        const val = f.levelPrices[lvl];
+        if (typeof val === 'number' && val > 0) cleanLevelPrices[lvl] = val;
+      }
+      plan = {
+        months,
+        ...(sessions !== undefined ? { sessions } : {}),
+        ...(Object.keys(cleanLevelPrices).length > 0 ? { levelPrices: cleanLevelPrices } : {}),
+      };
+    }
+
     const fields = {
       name: f.name.trim(),
       price: f.price,
@@ -38,10 +84,11 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
       categoryId: f.categoryId || undefined,
       unit: f.unit.trim(),
       barcode: f.barcode.trim() || undefined,
-      trackStock: settings.modules.stock && f.trackStock,
-      lowStock: f.lowStock,
+      trackStock: f.isPlan ? false : settings.modules.stock && f.trackStock,
+      lowStock: f.isPlan ? 0 : f.lowStock,
       image: f.image || undefined,
       modifierGroupIds: f.modifierGroupIds,
+      plan,
     };
     try {
       if (product) {
@@ -147,7 +194,58 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
             </Field>
           )}
 
-          {settings.modules.stock && (
+          {showPlanOption && (
+            <div className="rounded-xl bg-stone-50 px-3">
+              <Toggle checked={f.isPlan} onChange={togglePlan} label="Đây là gói tập" />
+              {f.isPlan && (
+                <div className="flex flex-col gap-3 pb-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Số tháng">
+                      <input
+                        className="input text-right tabular-nums"
+                        inputMode="numeric"
+                        value={f.planMonths}
+                        onChange={(e) => set('planMonths', e.target.value.replace(/\D/g, ''))}
+                        placeholder="1"
+                      />
+                    </Field>
+                    <Field label="Số buổi" hint="Để trống = không giới hạn buổi">
+                      <input
+                        className="input text-right tabular-nums"
+                        inputMode="numeric"
+                        value={f.planSessions}
+                        onChange={(e) => set('planSessions', e.target.value.replace(/\D/g, ''))}
+                        placeholder="Không giới hạn"
+                      />
+                    </Field>
+                  </div>
+                  {memberLevels.length > 0 && (
+                    <div>
+                      <span className="label">Giá theo cấp độ (để trống = giá chung)</span>
+                      <div className="grid grid-cols-2 gap-3">
+                        {memberLevels.map((lvl) => (
+                          <Field key={lvl} label={lvl}>
+                            <MoneyInput
+                              value={f.levelPrices[lvl] ?? 0}
+                              placeholder={f.price ? fmt(f.price) : 'Giá chung'}
+                              onChange={(n) =>
+                                set('levelPrices', {
+                                  ...f.levelPrices,
+                                  [lvl]: n,
+                                })
+                              }
+                            />
+                          </Field>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {settings.modules.stock && !f.isPlan && (
             <div className="rounded-xl bg-stone-50 px-3">
               <Toggle checked={f.trackStock} onChange={(v) => set('trackStock', v)} label="Theo dõi tồn kho" />
               {f.trackStock && (

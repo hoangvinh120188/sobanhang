@@ -1,4 +1,4 @@
-import type { Modules } from '../db/schema';
+import type { BusinessType, Modules } from '../db/schema';
 import type { IconName } from './Icon';
 
 export interface NavItem {
@@ -8,11 +8,13 @@ export interface NavItem {
 }
 
 /** Danh sách 4 nút trên thanh điều hướng dưới (trên máy tính nằm bên trái). */
-export function navItems(modules: Modules): NavItem[] {
+export function navItems(modules: Modules, businessType?: BusinessType): NavItem[] {
   return [
     { to: '/', label: 'Bán hàng', icon: 'cart' },
     { to: '/orders', label: 'Đơn hàng', icon: 'receipt' },
-    modules.debt
+    businessType === 'gym'
+      ? { to: '/customers', label: 'Hội viên', icon: 'users' }
+      : modules.debt
       ? { to: '/customers', label: 'Sổ nợ', icon: 'users' }
       : { to: '/reports', label: 'Báo cáo', icon: 'chart' },
     { to: '/more', label: 'Thêm', icon: 'menu' },

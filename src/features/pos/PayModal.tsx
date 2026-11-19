@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { kitchenSend } from '../../cloud/kitchenLink';
-import { useSettings } from '../../db/hooks';
+import { useProducts, useSettings } from '../../db/hooks';
 import { db, type Order, type PaymentMethod } from '../../db/schema';
 import { buildTicket } from '../../domain/kitchenFeed';
 import { cashSuggestions, vnd } from '../../domain/money';
@@ -11,7 +11,7 @@ import { calcTotals, PAYMENT_LABELS, payOrder, saveOpenOrder } from '../../domai
 import { kitchenLines } from '../../domain/table';
 import { sanitizeMemo } from '../../domain/vietqr';
 import { orderQrPayload } from '../../printing/receipt';
-import { toastError } from '../../ui/dialogs';
+import { toast, toastError } from '../../ui/dialogs';
 import { MoneyInput } from '../../ui/inputs';
 import { Modal } from '../../ui/Modal';
 import { CustomerPicker } from '../customers/CustomerPicker';
@@ -19,6 +19,7 @@ import { cartDraft, useCart } from './cartStore';
 
 export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o: Order) => void }) {
   const settings = useSettings();
+  const products = useProducts() ?? [];
   const cart = useCart();
   const { total } = calcTotals(cart.items, cart.discount);
   const [method, setMethod] = useState<PaymentMethod>('cash');
@@ -26,6 +27,8 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
   const [qr, setQr] = useState('');
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const isGym = settings.businessType === 'gym';
+  const hasPlan = cart.items.some((it) => !!products.find((p) => p.id === it.productId)?.plan);
   const customer = useLiveQuery(
     async () => (cart.customerId ? ((await db.customers.get(cart.customerId)) ?? null) : null),
     [cart.customerId],
@@ -60,10 +63,22 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
 
   const confirm = async () => {
     if (busy) return;
-    if (method === 'debt' && !cart.customerId) return setPicking(true);
     setBusy(true);
     try {
       const draft = cartDraft(useCart.getState());
+      const prods = await db.products.bulkGet(draft.items.map((it) => it.productId));
+      const needsMember = prods.some((p) => !!p?.plan);
+      if (needsMember && !draft.customerId) {
+        toast('Chọn hội viên cho gói tập', 'error');
+        setBusy(false);
+        setPicking(true);
+        return;
+      }
+      if (method === 'debt' && !draft.customerId) {
+        setBusy(false);
+        setPicking(true);
+        return;
+      }
       const prev =
         settings.kitchenScreen && draft.id
           ? await db.orders.get(draft.id).then((o) => o?.items ?? [], () => [])
@@ -93,7 +108,13 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
   };
 
   const confirmText =
-    method === 'cash' ? 'Đã nhận tiền mặt' : method === 'transfer' ? 'Đã nhận chuyển khoản' : 'Ghi nợ cho khách';
+    method === 'cash'
+      ? 'Đã nhận tiền mặt'
+      : method === 'transfer'
+        ? 'Đã nhận chuyển khoản'
+        : isGym
+          ? 'Ghi nợ cho hội viên'
+          : 'Ghi nợ cho khách';
 
   return (
     <>
@@ -177,14 +198,14 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
           </div>
         )}
 
-        {method === 'debt' && (
+        {(hasPlan || method === 'debt') && (
           <div className="mt-4">
-            <span className="label">Khách ghi nợ</span>
+            <span className="label">{isGym || hasPlan ? 'Hội viên' : 'Khách ghi nợ'}</span>
             <button className="btn-secondary w-full justify-between" onClick={() => setPicking(true)}>
-              <span>{cart.customerName ?? 'Chọn khách hàng'}</span>
-              <span className="text-sm text-stone-500">Đổi</span>
+              <span>{cart.customerName ?? (isGym || hasPlan ? 'Chọn hội viên' : 'Chọn khách hàng')}</span>
+              <span className="text-sm text-stone-500">{cart.customerName ? 'Đổi' : 'Chọn'}</span>
             </button>
-            {customer && (
+            {method === 'debt' && customer && (
               <p className="mt-2 text-sm text-stone-600">
                 Đang nợ {vnd(customer.debt)} → sau đơn này:{' '}
                 <span className="font-medium text-stone-900 tabular-nums">{vnd(customer.debt + total)}</span>

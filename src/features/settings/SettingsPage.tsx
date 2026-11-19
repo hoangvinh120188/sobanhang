@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { KitchenSection } from '../../cloud/KitchenSection';
-import { saveSettings, useSettings } from '../../db/hooks';
-import { BUSINESS_LABELS, MODULE_PRESETS, quickNotesOf, type BusinessType, type Modules } from '../../db/schema';
+import { addMemberLevel, removeMemberLevel, renameMemberLevel, saveSettings, useSettings } from '../../db/hooks';
+import {
+  BUSINESS_LABELS,
+  expenseCategoriesOf,
+  MODULE_PRESETS,
+  quickNotesOf,
+  type BusinessType,
+  type Modules,
+} from '../../db/schema';
 import { BANKS, bankReady } from '../../domain/vietqr';
 import { bluetoothSupported, forgetPrinter } from '../../printing/escpos';
 import { forgetUsbPrinter, usbSupported } from '../../printing/usb';
@@ -27,8 +34,12 @@ export function SettingsPage() {
   const [accountNo, setAccountNo] = useState(s.bank.accountNo);
   const [otherBin, setOtherBin] = useState(s.bank.bin === '0' ? '' : s.bank.bin);
   const [newQuickNote, setNewQuickNote] = useState('');
-  const showQuickNotes = s.businessType !== 'retail' || s.quickNotes !== undefined;
+  const [newLevel, setNewLevel] = useState('');
+  const [newExpenseCat, setNewExpenseCat] = useState('');
+  const showQuickNotes = (s.businessType !== 'retail' && s.businessType !== 'gym') || s.quickNotes !== undefined;
   const quickNotes = quickNotesOf(s);
+  const memberLevels = s.memberLevels ?? [];
+  const expenseCategories = expenseCategoriesOf(s);
 
   useEffect(() => {
     setAccountNo(s.bank.accountNo);
@@ -59,6 +70,73 @@ export function SettingsPage() {
 
   const resetQuickNotes = async () => {
     await saveSettings({ quickNotes: undefined });
+  };
+
+  const addExpenseCat = async () => {
+    const v = newExpenseCat.trim();
+    if (!v) return;
+    if (v.length > 30) {
+      toast('Tên loại chi tối đa 30 ký tự', 'error');
+      return;
+    }
+    if (expenseCategories.some((c) => c.toLowerCase() === v.toLowerCase())) {
+      toast('Loại chi này đã có rồi', 'error');
+      return;
+    }
+    await saveSettings({ expenseCategories: [...expenseCategories, v] });
+    setNewExpenseCat('');
+  };
+
+  const removeExpenseCat = async (cat: string) => {
+    await saveSettings({ expenseCategories: expenseCategories.filter((x) => x !== cat) });
+  };
+
+  const resetExpenseCats = async () => {
+    await saveSettings({ expenseCategories: undefined });
+  };
+
+  const handleAddLevel = async () => {
+    try {
+      await addMemberLevel(newLevel);
+      setNewLevel('');
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const handleRenameLevel = async (oldName: string, input: HTMLInputElement) => {
+    const next = input.value.trim();
+    if (!next) {
+      input.value = oldName;
+      return;
+    }
+    if (next === oldName) {
+      input.value = oldName;
+      return;
+    }
+    try {
+      await renameMemberLevel(oldName, next);
+      toast(`Đã đổi sang “${next}”`);
+    } catch (e) {
+      input.value = oldName;
+      toastError(e);
+    }
+  };
+
+  const handleRemoveLevel = async (name: string) => {
+    const ok = await confirmDialog({
+      title: `Xóa cấp độ “${name}”?`,
+      message: 'Giá riêng của cấp độ này trên các gói sẽ bị bỏ, hội viên thuộc cấp này sẽ thành chưa xếp cấp.',
+      okText: 'Xóa',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await removeMemberLevel(name);
+      toast(`Đã xóa cấp độ “${name}”`);
+    } catch (e) {
+      toastError(e);
+    }
   };
 
   const changeType = async (type: BusinessType) => {
@@ -269,6 +347,116 @@ export function SettingsPage() {
                 onChange={(v) => saveSettings({ modules: { ...s.modules, [key]: v } })}
               />
             ))}
+          </div>
+        </section>
+
+        {s.businessType === 'gym' && (
+          <section className="card flex flex-col gap-3 p-4">
+            <h2 className="font-medium text-stone-900">Cấp độ học viên</h2>
+            <p className="text-sm text-stone-500">
+              Để đặt giá gói khác nhau theo cấp độ (ví dụ Thường, Sinh viên, VIP). Không có cấp nào thì bán một giá chung.
+            </p>
+            {memberLevels.length > 0 ? (
+              <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+                {memberLevels.map((lvl) => (
+                  <div key={lvl} className="flex min-h-14 items-center gap-2 py-1.5 pr-1.5 pl-3">
+                    <input
+                      className="input min-w-0 flex-1 border-transparent font-medium text-stone-900"
+                      maxLength={30}
+                      aria-label={`Tên cấp độ ${lvl}`}
+                      defaultValue={lvl}
+                      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                      onBlur={(e) => void handleRenameLevel(lvl, e.currentTarget)}
+                    />
+                    <button
+                      type="button"
+                      className="btn-icon text-red-600"
+                      aria-label={`Xóa cấp độ ${lvl}`}
+                      onClick={() => void handleRemoveLevel(lvl)}
+                    >
+                      <Icon name="trash" size={20} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-stone-500">Chưa có cấp độ nào.</p>
+            )}
+            <div className="flex gap-2">
+              <input
+                className="input min-w-0 flex-1"
+                maxLength={30}
+                aria-label="Cấp độ mới"
+                placeholder="Thêm cấp độ (ví dụ: Sinh viên)"
+                value={newLevel}
+                onChange={(e) => setNewLevel(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void handleAddLevel()}
+              />
+              <button
+                type="button"
+                className="btn-secondary shrink-0"
+                disabled={!newLevel.trim()}
+                onClick={() => void handleAddLevel()}
+              >
+                Thêm
+              </button>
+            </div>
+          </section>
+        )}
+
+        <section className="card flex flex-col gap-3 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-medium text-stone-900">Loại chi tiền</h2>
+            <button
+              type="button"
+              className="btn-ghost px-3 text-sm"
+              disabled={s.expenseCategories === undefined}
+              onClick={() => void resetExpenseCats()}
+            >
+              Về mặc định
+            </button>
+          </div>
+          <p className="text-sm text-stone-500">Hiện sẵn khi ghi khoản chi ở mục Thu chi khác.</p>
+          {expenseCategories.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {expenseCategories.map((cat) => (
+                <span
+                  key={cat}
+                  className="inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-stone-300 bg-white pr-1 pl-4 text-sm font-medium text-stone-700"
+                >
+                  <span className="truncate">{cat}</span>
+                  <button
+                    type="button"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-stone-500 transition-colors duration-150 hover:bg-stone-100 hover:text-stone-900"
+                    aria-label={`Xóa loại chi ${cat}`}
+                    onClick={() => void removeExpenseCat(cat)}
+                  >
+                    <Icon name="x" size={16} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-stone-500">Chưa có loại chi nào.</p>
+          )}
+          <div className="flex gap-2">
+            <input
+              className="input min-w-0 flex-1"
+              maxLength={30}
+              aria-label="Loại chi mới"
+              placeholder="Thêm loại chi (ví dụ: Quảng cáo)"
+              value={newExpenseCat}
+              onChange={(e) => setNewExpenseCat(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && void addExpenseCat()}
+            />
+            <button
+              type="button"
+              className="btn-secondary shrink-0"
+              disabled={!newExpenseCat.trim()}
+              onClick={() => void addExpenseCat()}
+            >
+              Thêm
+            </button>
           </div>
         </section>
 

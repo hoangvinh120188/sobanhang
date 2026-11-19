@@ -1,0 +1,229 @@
+# Kế hoạch: Sổ Bán Hàng cho phòng gym
+
+Lập ngày 19/11/2026. Trạng thái: **đợt 1 (TASK-032) và đợt 1b (TASK-033) đã xong, đã thử trên trình duyệt**,
+chưa commit, chưa phát hành. Tiếp theo: đợt 2 (điểm danh). Việc nhỏ còn lại: bán gói có cấp độ cho hội viên chưa có
+cấp thì tự ghi cấp đó vào hồ sơ; chi tiết hội viên hiện hạn cuối chuỗi khi đã gia hạn trước.
+Loại chi mặc định không có "Nhập hàng" (tiền hàng đã tính qua giá vốn/phiếu nhập, tránh trừ hai lần).
+
+## 1. Phòng gym cần gì
+
+Gym có hai người dùng, hai nhu cầu khác nhau:
+
+**A. Chủ phòng tập (lễ tân) – trên máy của phòng tập**
+- Hội viên: tên, số điện thoại, ảnh, ngày sinh, ghi chú sức khoẻ.
+- Gói tập: theo tháng (1, 3, 6, 12 tháng), theo số buổi (10, 20 buổi), gói PT (số buổi với huấn luyện viên).
+- Bán gói, thu tiền mặt / chuyển khoản (QR), nợ lại một phần.
+- Điểm danh khi hội viên tới: tìm tên hoặc quét thẻ QR của hội viên; gói theo buổi thì trừ một buổi.
+- Danh sách **sắp hết hạn** và **đã hết hạn** để gọi mời gia hạn; gia hạn nối tiếp ngày cũ.
+- Bảo lưu gói (đi công tác, ốm) để không mất ngày.
+- Huấn luyện viên (PT): ghi buổi dạy, cuối tháng tính tiền công.
+- Bán thêm nước, whey, khăn: dùng luôn màn bán hàng đang có.
+- Báo cáo: doanh thu bán gói, số hội viên còn hạn, lượt tập theo ngày/giờ.
+
+**B. Học viên – trên điện thoại của học viên**
+- Ghi buổi tập: bài tập, số kg, số lần, số hiệp; bấm một lần là xong một hiệp.
+- Đồng hồ nghỉ giữa hiệp tự chạy, rung báo hết giờ.
+- Thấy ngay **lần trước nâng bao nhiêu** để lần này cố hơn.
+- Kỷ lục cá nhân, tổng khối lượng tạ, lịch các ngày đã tập.
+- Chỉ số cơ thể: cân nặng, mỡ %, vòng eo, ngực, tay, đùi; biểu đồ theo thời gian; ảnh trước/sau.
+- Giáo trình: lịch tập theo tuần (ví dụ Ngực-Lưng-Chân), có sẵn mẫu hoặc do PT soạn gửi sang.
+
+Những tính năng trên đúng với những gì các phần mềm gym ở Việt Nam đang có (hội viên, gói, check-in QR, PT, nhắc hết
+hạn, báo cáo) và các app ghi tập phổ biến (Hevy, Strong: bấm một chạm, đồng hồ nghỉ tự chạy, hiện kết quả lần trước).
+Điểm khác của mình: **chạy không cần mạng** — nhiều phần mềm gym hiện cần internet mới chạy.
+
+## 2. Code lấy về được (đã tải vào `_ref/gym/`, không đưa lên git)
+
+Chỉ code có giấy phép **MIT** hoặc **tự do hoàn toàn** mới được chép vào app, vì app có thu phí và không công khai mã
+nguồn. Code giấy phép **GPL/AGPL** nếu chép vào thì buộc phải công khai toàn bộ mã nguồn app → chỉ xem để học cách
+làm, không chép.
+
+| Nguồn | Giấy phép | Dùng thế nào |
+|---|---|---|
+| **Repstack** (wulfland/Repstack) | MIT | **Chép và sửa**: cùng công nghệ (React, TypeScript, Dexie, PWA). Lấy phần tính kỷ lục / 1RM / khối lượng (`lib/progressTracking.ts`), đồng hồ nghỉ (`RestTimer`, `useRestTimer`), ô ghi hiệp (`SetLogger`), hiện lần trước (`PreviousPerformance`), lịch tập (`WorkoutCalendar`), giáo trình mẫu (`programTemplates`). Phải giữ ghi chú bản quyền MIT. |
+| **free-exercise-db** (yuhonas) | Tự do (Unlicense) | **Lấy danh sách 876 bài tập** (nhóm cơ, dụng cụ, mức độ). Dịch sang tiếng Việt ~120 bài phổ biến nhất. Ảnh minh hoạ: quyền dùng thương mại chưa rõ → chưa dùng, sau tự vẽ/chụp. |
+| Liftosaur, wger | AGPL | Chỉ xem ý tưởng (giáo trình, tăng tạ dần). Không chép. |
+| gym-webapp (salah3x) | GPL | Chỉ xem cách quản lý gói + điểm danh. Không chép. |
+| GrowFit | MIT | Quá sơ sài, không cần. |
+| workouttracker (alexanderop) | Không có giấy phép | Không được chép. |
+
+**Phần dùng lại nhiều nhất là chính app của mình**: khách hàng → hội viên, món → gói tập, màn thu tiền + QR ngân
+hàng + ghi nợ + in bill, báo cáo, chốt ca, sao lưu file và đám mây, mã PIN. Phía chủ phòng tập chỉ cần thêm phần
+"gói còn hạn tới ngày nào / còn mấy buổi" và điểm danh.
+
+## 3. Thiết kế
+
+### Một app, hai chế độ
+Cùng đường link Sổ Bán Hàng. Lúc thiết lập chọn:
+- "Phòng tập gym" (loại hình mới `gym`): giao diện chủ phòng tập.
+- "Tôi là học viên": giao diện ghi tập, không có phần bán hàng, không cần PIN bán hàng.
+
+Lợi: một chỗ phát hành, một chỗ cập nhật; phần khung (cài app, chạy không mạng, sao lưu) dùng chung.
+
+### Dữ liệu mới (thêm `version(3)` trong `schema.ts`, không sửa version cũ)
+Phía chủ phòng tập:
+- `Product` thêm loại gói: `plan: { kind: 'days' | 'sessions' | 'pt', days?, sessions? }`.
+- `Customer` (hội viên) thêm: ngày sinh, ảnh, mã thẻ.
+- Bảng mới `memberships`: gói đã bán cho hội viên — hội viên, gói, đơn hàng, ngày bắt đầu, ngày hết hạn, số buổi
+  còn, đang bảo lưu từ ngày nào.
+- Bảng mới `checkIns`: hội viên, gói nào, giờ vào, PT nào (nếu là buổi PT).
+- Bảng mới `trainers`: huấn luyện viên, tiền công mỗi buổi.
+
+Phía học viên:
+- `exercises` (bài tập, có sẵn danh sách tiếng Việt), `workouts` + các hiệp (kg, số lần), `programs` (giáo trình),
+  `bodyMetrics` (cân nặng, mỡ, các vòng, ảnh).
+
+Luật nghiệp vụ (phần lõi, có test): bán gói thì tạo `membership` trong cùng transaction với đơn; huỷ đơn thì huỷ gói;
+gia hạn cộng nối tiếp ngày hết hạn cũ nếu còn hạn; bảo lưu dời ngày hết hạn; điểm danh gói theo buổi thì trừ 1 buổi,
+huỷ điểm danh thì hoàn buổi.
+
+### Gửi giáo trình từ phòng tập sang học viên
+Đợt đầu **không cần máy chủ**: PT soạn giáo trình trên máy phòng tập → hiện mã QR / đường link → học viên quét là
+giáo trình vào app của họ. Một chiều, không đồng bộ.
+
+## 4. Chia đợt
+
+1. **Hội viên và gói tập** (chủ phòng tập): loại hình gym, gói theo tháng/buổi, bán gói qua màn thu tiền có sẵn,
+   trang hội viên (còn hạn tới ngày nào, còn mấy buổi), danh sách sắp/đã hết hạn, gia hạn, bảo lưu.
+2. **Điểm danh**: màn điểm danh nhanh (tìm tên / quét thẻ QR bằng camera), cảnh báo hết hạn, in/chia sẻ thẻ hội
+   viên có mã QR, báo cáo lượt tập.
+3. **Huấn luyện viên (PT)**: gói PT, ghi buổi dạy, bảng tiền công PT cuối tháng.
+4. **App học viên – ghi tập**: chép từ Repstack (ghi hiệp, đồng hồ nghỉ, lần trước, kỷ lục, lịch), danh sách bài
+   tập tiếng Việt, giáo trình mẫu (người mới 3 buổi/tuần, Ngực-Lưng-Chân, Đẩy-Kéo-Chân).
+5. **App học viên – chỉ số cơ thể**: cân nặng, mỡ, các vòng, biểu đồ, ảnh trước/sau.
+6. **Giáo trình qua QR/link**: ai cũng gửi được (PT, bạn bè), học viên bấm nhận mới vào app. Học viên tự chia sẻ
+   tiến độ (ảnh/file) nếu muốn. Không có nối hai chiều (đã chốt).
+
+Mỗi đợt: Opus viết đề bài → Hydrogen viết code (`xhigh` cho phần dữ liệu, gói, điểm danh) → Opus đọc từng dòng phần
+lõi, chạy test + build, mở app ở khổ điện thoại.
+
+## 5. Rủi ro
+
+- Thêm `version(3)` vào database: các tiệm đang bán thật không được mất dữ liệu → test nâng cấp từ bản 2, file sao
+  lưu cũ phải khôi phục được.
+- Ảnh bài tập: chưa rõ quyền → đợt đầu chỉ có tên + mô tả tiếng Việt.
+- Hội viên đông (vài trăm người) + điểm danh giờ cao điểm: màn điểm danh phải tìm nhanh, nút lớn.
+
+## 6. Đã chốt (chủ dự án, 19/11/2026)
+
+1. **App học viên miễn phí, phổ biến rộng**, không gắn với phòng tập nào: là app tập gym / thể dục cá nhân. Ai cũng
+   dùng được, không cần là hội viên.
+2. **Mỗi phòng tập tự đặt giá gói của mình**, giá có thể khác nhau theo **cấp độ học viên** (ví dụ Thường, Sinh
+   viên, VIP) do phòng tập tự đặt tên.
+3. **Làm phía chủ phòng tập trước** (đợt 1–3).
+4. **Không nối hai chiều.** Dữ liệu của học viên là của riêng học viên; phòng tập/PT chỉ xem được khi học viên tự
+   chia sẻ (ví dụ gửi ảnh/file tiến độ). Bỏ đợt 7. Đợt 6 đổi thành: PT/bạn bè gửi giáo trình bằng QR/link, học viên
+   bấm nhận mới vào (vẫn một chiều, học viên quyết định).
+
+Chưa chốt (để mặc định, đổi sau được): phòng tập dùng giá như các tiệm khác (bán miễn phí, đám mây 25.000đ/tháng);
+bảo lưu không giới hạn số ngày; "sắp hết hạn" = còn ≤ 7 ngày.
+
+## 7. Đặc tả đợt 1: Hội viên và gói tập
+
+### Dữ liệu (`src/db/schema.ts`)
+- `BusinessType` thêm `'gym'`. `BUSINESS_LABELS.gym = 'Phòng tập gym'`.
+  `MODULE_PRESETS.gym = { tables: false, callNumber: false, modifiers: false, stock: true, barcode: false, debt: true }`.
+- `Settings.memberLevels?: string[]`: tên các cấp độ học viên. Không có / rỗng = không chia cấp.
+- `Product.plan?: { months: number; sessions?: number; levelPrices?: Record<string, number> }`. Có `plan` = món này là
+  gói tập. `months` ≥ 1: thời hạn tính theo tháng lịch. `sessions` có = gói theo buổi (dùng tối đa N buổi trong thời
+  hạn). `levelPrices[tênCấp]` = giá cho cấp đó; không có thì dùng `price`. Gói tập luôn `trackStock: false`.
+- `Customer` thêm `level?: string`, `birthday?: string` (`YYYY-MM-DD`).
+- Bảng mới `memberships` (version 3, `SCHEMA_VERSION = 3`, index `'id, customerId, orderId, endDay'`):
+  ```ts
+  export interface Membership extends Base {
+    customerId: string;
+    productId: string;
+    orderId: string;
+    /** Tên gói chụp lúc bán, ví dụ "Gói 3 tháng · Sinh viên" */
+    name: string;
+    /** Ngày bắt đầu và ngày cuối cùng còn tập được (tính cả ngày này), YYYY-MM-DD */
+    startDay: string;
+    endDay: string;
+    /** Có = gói theo buổi */
+    sessionsTotal?: number;
+    sessionsUsed: number;
+    /** Đang bảo lưu từ ngày này */
+    pausedFrom?: string;
+    pausedDays: number;
+    cancelledAt?: number;
+  }
+  ```
+- `TABLE_NAMES` thêm `'memberships'`. File sao lưu cũ (không có bảng này) vẫn khôi phục được.
+
+### Luật (`src/domain/membership.ts`, hàm thuần + test)
+- `addMonths(day, n)`: cộng tháng lịch, ngày lớn hơn số ngày của tháng đích thì lấy ngày cuối tháng
+  (31/01 + 1 tháng = 28/02 hoặc 29/02).
+- `planEndDay(startDay, months)` = `addMonths(startDay, months)` lùi 1 ngày. Ví dụ 19/11/2026 + 1 tháng → 18/12/2026.
+- `renewalStart(memberships, newPlanHasSessions, today)`: gói **theo tháng** (không `sessions`) nối tiếp: nếu hội
+  viên còn gói theo tháng chưa huỷ có `endDay ≥ today` thì bắt đầu từ ngày sau `endDay` lớn nhất; không thì từ
+  `today`. Gói **theo buổi** luôn bắt đầu `today`.
+- `membershipStatus(m, today)`: `'cancelled'` (có `cancelledAt`) → `'paused'` (có `pausedFrom`) → `'upcoming'`
+  (`startDay > today`) → `'expired'` (`endDay < today` hoặc đã dùng hết buổi) → `'expiring'` (còn ≤ 7 ngày, hoặc
+  còn ≤ 2 buổi) → `'active'`.
+- `daysLeft(m, today)`: số ngày còn lại tính cả hôm nay (hết hạn = 0). Đang bảo lưu: tính từ `pausedFrom`.
+- `memberSummary(memberships, today)`: trạng thái "tốt nhất" của hội viên để hiện trong danh sách (ưu tiên
+  active > expiring > paused > upcoming > expired > chưa có gói), kèm gói đang dùng.
+- Bảo lưu: `pause` đặt `pausedFrom = today` (chỉ khi đang active/expiring). `resume`: số ngày nghỉ =
+  `today − pausedFrom` (ngày); `endDay` cộng thêm đúng số đó, `pausedDays` cộng dồn, xoá `pausedFrom`. Bảo lưu và
+  tiếp tục cùng ngày thì không cộng ngày nào.
+
+### Bán gói (`src/domain/order.ts`)
+- `payOrder`: thêm `db.memberships` vào transaction. Với mỗi dòng có `product.plan`: đơn **phải có khách**, không
+  có → báo lỗi "Gói tập cần chọn hội viên" (huỷ cả transaction). Mỗi dòng tạo **một** membership: `months × qty`
+  tháng, `sessions × qty` buổi, `startDay` theo `renewalStart` (tính cả các gói vừa tạo trong cùng đơn), `name` = tên
+  dòng đơn. Đơn chờ (lưu đơn) không tạo gói.
+- `cancelOrder`: đơn đã thanh toán bị huỷ thì mọi membership có `orderId` đó được đặt `cancelledAt`.
+- Không sửa luật trạng thái đơn trong `orderState.ts`.
+
+### Giao diện (chỉ khi `businessType === 'gym'`, loại hình khác giữ nguyên)
+- **Thiết lập tiệm**: thêm lựa chọn "Phòng tập gym" (mô tả: "Hội viên, gói tháng, gói buổi, bán thêm nước, whey").
+  Dữ liệu mẫu: nhóm "Gói tập" (Gói 1 tháng 300.000, Gói 3 tháng 800.000, Gói 6 tháng 1.500.000, Gói 12 tháng
+  2.800.000, Gói 12 buổi trong 2 tháng 250.000), nhóm "Đồ uống" (Nước suối 10.000, Nước điện giải 15.000, Whey 1 lần
+  25.000); cấp độ Thường / Sinh viên / VIP; giá Sinh viên thấp hơn ~15%, VIP cao hơn ~30% (làm tròn nghìn).
+- **Bán hàng**: bấm vào gói tập mà phòng có chia cấp → hộp chọn cấp độ (nút lớn, mỗi nút ghi tên cấp + giá), mặc
+  định chọn cấp của hội viên đang gắn vào đơn. Dòng đơn: tên `"<tên gói> · <cấp>"`, giá = giá cấp đó. Thanh toán đơn
+  có gói mà chưa chọn hội viên → báo "Chọn hội viên cho gói tập" và mở ô chọn khách, không thanh toán.
+- **Hội viên** (trang khách hàng đổi chữ thành "Hội viên" ở menu, tiêu đề, nút): mỗi dòng có chip trạng thái (Còn
+  hạn / Sắp hết / Hết hạn / Bảo lưu / Chưa có gói) và "đến dd/mm" hoặc "còn N buổi". Lọc: Tất cả / Còn hạn / Sắp
+  hết / Hết hạn. Sắp xếp mặc định: sắp hết lên đầu.
+- **Chi tiết hội viên**: số điện thoại (bấm để gọi), cấp độ, ngày sinh; gói đang dùng (tên, từ ngày → đến ngày, còn
+  N ngày / còn N buổi); lịch sử các gói. Nút: **Gia hạn** (về màn bán hàng, đơn mới đã gắn hội viên này), **Bảo
+  lưu** / **Tiếp tục tập** (hỏi bằng `confirmDialog`). Sửa được cấp độ, ngày sinh.
+- **Sửa món**: công tắc "Đây là gói tập" → ô số tháng, ô số buổi (để trống = không giới hạn buổi), mỗi cấp độ một
+  ô giá (để trống = giá chung).
+- **Cài đặt**: mục "Cấp độ học viên": thêm / đổi tên / xoá. Đổi tên thì cập nhật `levelPrices` của các gói và
+  `level` của hội viên.
+- **Màn bán hàng**: dải nhỏ "N hội viên sắp hết hạn" (khi N > 0), bấm vào mở danh sách Hội viên lọc Sắp hết.
+
+## 8. Đặc tả đợt 1b: Chốt ca, chốt tháng, chi phí (chủ dự án yêu cầu 19/11/2026)
+
+Áp dụng cho **mọi loại hình** (tiệm nào cũng cần), không riêng gym. Làm sau TASK-032 (cùng sửa `schema.ts`).
+
+Đã có sẵn, giữ nguyên: chốt ca đếm két (`src/domain/shift.ts`, `ShiftPage`), ghi thu/chi (`CashPage`), báo cáo
+theo ngày / tháng (`ReportsPage`), bán nước và dụng cụ tập như món thường (có quản lý kho).
+
+### Dữ liệu (trường không nằm trong index → **không** cần version mới)
+- `CashEntry.category?: string`: loại chi/thu. Bản ghi cũ không có = "Khác".
+- `CashEntry.paidFrom?: 'drawer' | 'outside'`: chi bằng tiền trong két hay chủ trả ngoài (chuyển khoản tiền
+  điện...). Không có = `'drawer'`. Chỉ `'drawer'` mới tính vào "tiền phải có trong két" khi chốt ca.
+- `Settings.expenseCategories?: string[]`: danh sách loại chi. Không có = mặc định: Tiền điện, Tiền nước, Mặt bằng,
+  Lương nhân viên, Nhập hàng, Internet, Sửa chữa, Khác. Gym thêm "Sửa máy tập" (trong dữ liệu mẫu).
+- `Shift.staffName?: string`: tên người trực ca, nhập khi mở ca (nhớ tên lần trước trên máy).
+
+### Luật (hàm thuần, có test)
+- `summarize` của ca: `cashOut` chỉ cộng khoản chi `paidFrom !== 'outside'`; bản ghi cũ không có trường vẫn tính
+  như cũ (test: chốt ca cũ ra đúng số như trước).
+- `monthReport(month)` (trong `src/domain/report.ts`): doanh thu theo **nhóm món** (ví dụ Gói tập, Đồ uống, Dụng cụ),
+  tiền mặt / chuyển khoản / thu nợ, chi phí theo loại (gồm cả trong két và trả ngoài), **lãi gộp** (doanh thu − giá
+  vốn), **lãi thực** = lãi gộp − tổng chi phí + thu khác. Đơn huỷ không tính.
+
+### Giao diện
+- **Ghi chi tiền**: chọn loại bằng nút (Tiền điện, Tiền nước...), số tiền, ghi chú; chọn "Lấy từ két" (mặc định) /
+  "Chủ trả ngoài". Danh sách hiện loại chi. Cài đặt sửa được danh sách loại chi.
+- **Mở ca**: ô "Người trực" (điền sẵn tên lần trước). **Chốt ca**: nút **Gửi báo cáo ca** → ảnh báo cáo (tên tiệm,
+  người trực, giờ mở/chốt, bán tiền mặt, chuyển khoản, chi từ két theo loại, tiền phải có, tiền đếm được, chênh lệch)
+  chia sẻ qua Zalo... dùng `src/printing/share.ts`. Xem lại ca cũ cũng gửi được.
+- **Báo cáo tháng** (tab Tháng này / Tháng trước): thêm phần "Doanh thu theo nhóm", "Chi phí theo loại", "Lãi
+  thực"; nút **Gửi báo cáo tháng** → ảnh tóm tắt để gửi chủ.
+- Gym: dữ liệu mẫu thêm nhóm "Dụng cụ" (Găng tay tập 120.000, Đai lưng 250.000, Khăn tập 40.000, Bình nước 60.000,
+  có quản lý kho).

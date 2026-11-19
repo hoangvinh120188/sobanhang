@@ -14,12 +14,14 @@ export function MorePage() {
 
   const items: { to: string; label: string; hint: string; icon: IconName; show: boolean }[] = [
     { to: '/products', label: 'Hàng hóa', hint: 'Món, giá, danh mục', icon: 'box', show: true },
-    { to: '/reports', label: 'Báo cáo', hint: 'Tiền hôm nay, lãi, món bán chạy', icon: 'chart', show: m.debt },
+    { to: '/reports', label: 'Báo cáo', hint: 'Tiền hôm nay, lãi, món bán chạy', icon: 'chart', show: m.debt || settings.businessType === 'gym' },
     { to: '/tai-khoan', label: 'Tài khoản', hint: 'Gói, gia hạn, đăng xuất', icon: 'users', show: true },
     { to: '/hien-thi', label: 'Chữ và màu', hint: 'Cỡ chữ, độ đậm, màu', icon: 'edit', show: true },
     { to: '/inventory', label: 'Tồn kho', hint: 'Xem tồn, kiểm kê, hàng sắp hết', icon: 'box', show: m.stock },
     { to: '/purchase', label: 'Nhập hàng', hint: 'Ghi phiếu nhập, cộng vào kho', icon: 'truck', show: m.stock },
-    { to: '/customers', label: 'Khách hàng & nợ', hint: 'Sổ nợ, thu nợ', icon: 'users', show: m.debt },
+    settings.businessType === 'gym'
+      ? { to: '/customers', label: 'Hội viên', hint: 'Gói tập, hạn, bảo lưu, nợ', icon: 'users', show: true }
+      : { to: '/customers', label: 'Khách hàng & nợ', hint: 'Sổ nợ, thu nợ', icon: 'users', show: m.debt },
     { to: '/tables', label: 'Bàn', hint: 'Thêm, đổi tên bàn', icon: 'table', show: m.tables },
     { to: '/cash', label: 'Thu chi khác', hint: 'Tiền điện, mặt bằng, mua lặt vặt', icon: 'cash', show: true },
     { to: '/ca', label: 'Chốt ca', hint: 'Mở ca, đếm két cuối ca', icon: 'clock', show: true },

@@ -1,4 +1,4 @@
-function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Không tạo được ảnh'))), 'image/png'),
   );
@@ -33,8 +33,8 @@ export async function shareFile(blob: Blob, filename: string, title: string): Pr
   return 'downloaded';
 }
 
-export async function shareCanvas(canvas: HTMLCanvasElement, filename: string) {
-  return shareFile(await toBlob(canvas), filename, 'Hóa đơn');
+export async function shareCanvas(canvas: HTMLCanvasElement, filename: string, title = 'Hóa đơn') {
+  return shareFile(await canvasToBlob(canvas), filename, title);
 }
 
 /** In bằng hộp thoại in của hệ điều hành (máy in thường, AirPrint). */

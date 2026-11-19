@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BUSINESS_LABELS, db, defaultSettings, MODULE_PRESETS, type BusinessType } from '../../db/schema';
-import { seedSampleData } from '../../db/seed';
+import { DEFAULT_GYM_LEVELS, seedSampleData } from '../../db/seed';
 import { parseBackup, restoreBackup } from '../../backup/backup';
 import { CloudRestore } from '../../cloud/CloudRestore';
 import { toastError } from '../../ui/dialogs';
@@ -13,6 +13,7 @@ const HINTS: Record<BusinessType, string> = {
   cart: 'Bán mang đi, bấm món là tính tiền. Có size, topping.',
   cafe: 'Khách trả tiền trước, nhận số trên bill, có màn Đang làm. Có size, topping.',
   retail: 'Theo dõi tồn kho, nhập hàng, quét mã vạch, khách ghi nợ.',
+  gym: 'Hội viên, gói tháng, gói buổi, bán thêm nước, whey.',
 };
 
 export function Onboarding() {
@@ -34,6 +35,7 @@ export function Onboarding() {
         shopName: shopName.trim() || 'Tiệm của tôi',
         businessType: type,
         modules: { ...MODULE_PRESETS[type] },
+        ...(type === 'gym' && sample ? { memberLevels: [...DEFAULT_GYM_LEVELS] } : {}),
       });
     } catch (e) {
       toastError(e);

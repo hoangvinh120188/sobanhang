@@ -135,6 +135,7 @@ function AuthenticatedApp({ settings, publicRoutes }: { settings: Settings; publ
           <Route path="inventory" element={guard(<InventoryPage />)} />
           <Route path="purchase" element={guard(<PurchasePage />)} />
           <Route path="customers" element={<CustomersPage />} />
+          <Route path="hoi-vien" element={<CustomersPage />} />
           <Route path="tables" element={<TablesPage />} />
           <Route path="cash" element={guard(<CashPage />)} />
           <Route path="ca" element={guard(<ShiftPage />)} />

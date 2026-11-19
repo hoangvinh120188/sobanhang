@@ -41,6 +41,100 @@ export function useCustomers() {
   );
 }
 
+export function useMemberships() {
+  return useLiveQuery(async () => alive(await db.memberships.toArray()));
+}
+
+export function useCustomerMemberships(customerId: string | undefined) {
+  return useLiveQuery(
+    async () =>
+      customerId
+        ? alive(await db.memberships.where('customerId').equals(customerId).toArray()).sort(
+            (a, b) => b.createdAt - a.createdAt,
+          )
+        : [],
+    [customerId],
+  );
+}
+
+export async function addMemberLevel(rawName: string): Promise<void> {
+  const name = rawName.trim();
+  if (!name) throw new Error('Chưa nhập tên cấp độ');
+  if (name.length > 30) throw new Error('Tên cấp độ tối đa 30 ký tự');
+  await db.transaction('rw', db.settings, async () => {
+    const s = await db.settings.get('main');
+    if (!s) return;
+    const levels = s.memberLevels ?? [];
+    if (levels.some((l) => l.toLowerCase() === name.toLowerCase())) {
+      throw new Error('Cấp độ này đã có rồi');
+    }
+    await db.settings.update('main', { memberLevels: [...levels, name] });
+  });
+}
+
+export async function renameMemberLevel(oldName: string, rawNewName: string): Promise<void> {
+  const newName = rawNewName.trim();
+  if (!newName) throw new Error('Tên cấp độ không được để trống');
+  if (newName.length > 30) throw new Error('Tên cấp độ tối đa 30 ký tự');
+  if (newName === oldName) return;
+  const now = Date.now();
+  await db.transaction('rw', [db.settings, db.products, db.customers], async () => {
+    const s = await db.settings.get('main');
+    if (!s) return;
+    const levels = s.memberLevels ?? [];
+    if (levels.some((l) => l !== oldName && l.toLowerCase() === newName.toLowerCase())) {
+      throw new Error('Cấp độ này đã có rồi');
+    }
+    const nextLevels = levels.map((l) => (l === oldName ? newName : l));
+    await db.settings.update('main', { memberLevels: nextLevels });
+
+    const products = await db.products.toArray();
+    for (const p of products) {
+      if (!p.plan?.levelPrices || !Object.hasOwn(p.plan.levelPrices, oldName)) continue;
+      const nextPrices = { ...p.plan.levelPrices };
+      const val = nextPrices[oldName];
+      delete nextPrices[oldName];
+      nextPrices[newName] = val;
+      await db.products.update(p.id, { plan: { ...p.plan, levelPrices: nextPrices }, updatedAt: now });
+    }
+
+    const customers = await db.customers.toArray();
+    for (const c of customers) {
+      if (c.level === oldName) {
+        await db.customers.update(c.id, { level: newName, updatedAt: now });
+      }
+    }
+  });
+}
+
+export async function removeMemberLevel(name: string): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', [db.settings, db.products, db.customers], async () => {
+    const s = await db.settings.get('main');
+    if (!s) return;
+    const nextLevels = (s.memberLevels ?? []).filter((l) => l !== name);
+    await db.settings.update('main', { memberLevels: nextLevels });
+
+    const products = await db.products.toArray();
+    for (const p of products) {
+      if (!p.plan?.levelPrices || !Object.hasOwn(p.plan.levelPrices, name)) continue;
+      const nextPrices = { ...p.plan.levelPrices };
+      delete nextPrices[name];
+      const nextPlan = { ...p.plan };
+      if (Object.keys(nextPrices).length > 0) nextPlan.levelPrices = nextPrices;
+      else delete nextPlan.levelPrices;
+      await db.products.update(p.id, { plan: nextPlan, updatedAt: now });
+    }
+
+    const customers = await db.customers.toArray();
+    for (const c of customers) {
+      if (c.level === name) {
+        await db.customers.update(c.id, { level: undefined, updatedAt: now });
+      }
+    }
+  });
+}
+
 export function useOpenOrders() {
   return useLiveQuery(async () =>
     (await db.orders.where('status').equals('open').toArray()).sort((a, b) => a.createdAt - b.createdAt),

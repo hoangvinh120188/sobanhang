@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import type { OrderItem } from '../db/schema';
-import { addOrderLine, calcTotals, sameLine, splitLineWithNote } from './order';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db, type Customer, type OrderItem, type Product } from '../db/schema';
+import { addDays, planEndDay } from './membership';
+import { addOrderLine, calcTotals, cancelOrder, payOrder, sameLine, saveOpenOrder, splitLineWithNote } from './order';
+import { dayKey, stamp } from './util';
 
 const mkItem = (over: Partial<OrderItem> = {}): OrderItem => ({
   id: 'line-1',
@@ -136,5 +138,221 @@ describe('splitLineWithNote', () => {
     const start = [mkItem({ id: 'a', qty: 2, note: 'Ít đá' })];
     expect(splitLineWithNote(start, 'a', ' ít đá ')).toBe(start);
     expect(splitLineWithNote(start, 'khong-co', 'Không đá')).toBe(start);
+  });
+});
+
+describe('đơn hàng gói tập', () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+  });
+
+  async function addProduct(over: Partial<Product> = {}): Promise<Product> {
+    const p: Product = {
+      ...stamp(),
+      name: 'Gói 1 tháng',
+      price: 300_000,
+      cost: 0,
+      unit: 'gói',
+      trackStock: false,
+      stock: 0,
+      lowStock: 0,
+      sortOrder: 0,
+      modifierGroupIds: [],
+      plan: { months: 1 },
+      ...over,
+    };
+    await db.products.add(p);
+    return p;
+  }
+
+  async function addCustomer(name = 'Anh Minh'): Promise<Customer> {
+    const c: Customer = { ...stamp(), name, phone: '0900000001', note: '', debt: 0, level: 'Sinh viên' };
+    await db.customers.add(c);
+    return c;
+  }
+
+  const lineOf = (p: Product, qty = 1, over: Partial<OrderItem> = {}): OrderItem => ({
+    id: stamp().id,
+    productId: p.id,
+    name: p.name,
+    price: p.price,
+    cost: p.cost,
+    qty,
+    modifiers: [],
+    ...over,
+  });
+
+  it('thanh toán đơn có gói + hội viên tạo membership đúng số tháng × qty và nối tiếp gói cũ', async () => {
+    const c = await addCustomer();
+    const p1 = await addProduct({ name: 'Gói 1 tháng', price: 300_000, plan: { months: 1 } });
+    const p3 = await addProduct({ name: 'Gói 3 tháng', price: 800_000, plan: { months: 3 } });
+    const ps = await addProduct({
+      name: 'Gói 12 buổi',
+      price: 250_000,
+      plan: { months: 2, sessions: 12 },
+    });
+
+    const o1 = await payOrder(
+      {
+        items: [lineOf(p1, 2, { name: 'Gói 1 tháng · Sinh viên', price: 255_000 })],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'cash' },
+    );
+    const today = dayKey(o1.paidAt!);
+    const m1List = await db.memberships.where('orderId').equals(o1.id).toArray();
+    expect(m1List).toHaveLength(1);
+    expect(m1List[0]).toMatchObject({
+      customerId: c.id,
+      productId: p1.id,
+      orderId: o1.id,
+      name: 'Gói 1 tháng · Sinh viên',
+      startDay: today,
+      endDay: planEndDay(today, 2),
+      sessionsUsed: 0,
+      pausedDays: 0,
+    });
+    expect(m1List[0].sessionsTotal).toBeUndefined();
+
+    // Mua nối tiếp 1 gói 3 tháng: bắt đầu từ ngày sau endDay của gói cũ
+    const o2 = await payOrder(
+      {
+        items: [lineOf(p3, 1, { name: 'Gói 3 tháng · Sinh viên', price: 680_000 })],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'transfer' },
+    );
+    const m2List = await db.memberships.where('orderId').equals(o2.id).toArray();
+    expect(m2List).toHaveLength(1);
+    const expectedStart2 = addDays(m1List[0].endDay, 1);
+    expect(m2List[0].startDay).toBe(expectedStart2);
+    expect(m2List[0].endDay).toBe(planEndDay(expectedStart2, 3));
+
+    // Gói theo buổi luôn bắt đầu từ hôm nay và nhân sessions * qty
+    const o3 = await payOrder(
+      {
+        items: [lineOf(ps, 2, { name: 'Gói 12 buổi · Sinh viên', price: 213_000 })],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'cash' },
+    );
+    const m3List = await db.memberships.where('orderId').equals(o3.id).toArray();
+    expect(m3List).toHaveLength(1);
+    expect(m3List[0]).toMatchObject({
+      startDay: dayKey(o3.paidAt!),
+      endDay: planEndDay(dayKey(o3.paidAt!), 4),
+      sessionsTotal: 24,
+      sessionsUsed: 0,
+    });
+  });
+
+  it('hai dòng gói tháng trong cùng một đơn nối tiếp nhau', async () => {
+    const c = await addCustomer();
+    const p1 = await addProduct({ name: 'Gói 1 tháng', plan: { months: 1 } });
+    const p3 = await addProduct({ name: 'Gói 3 tháng', price: 800_000, plan: { months: 3 } });
+
+    const o = await payOrder(
+      {
+        items: [lineOf(p1, 1), lineOf(p3, 1)],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'cash' },
+    );
+    const today = dayKey(o.paidAt!);
+    const created = (await db.memberships.where('orderId').equals(o.id).toArray()).sort((a, b) =>
+      a.startDay.localeCompare(b.startDay),
+    );
+    expect(created).toHaveLength(2);
+    expect(created[0].startDay).toBe(today);
+    expect(created[0].endDay).toBe(planEndDay(today, 1));
+    expect(created[1].startDay).toBe(addDays(created[0].endDay, 1));
+    expect(created[1].endDay).toBe(planEndDay(created[1].startDay, 3));
+  });
+
+  it('đơn có gói không có khách báo lỗi và không ghi đơn, kho, nợ, membership', async () => {
+    const drink = await addProduct({
+      name: 'Nước suối',
+      price: 10_000,
+      cost: 5_000,
+      unit: 'chai',
+      trackStock: true,
+      stock: 10,
+      plan: undefined,
+    });
+    const plan = await addProduct({ name: 'Gói 1 tháng', plan: { months: 1 } });
+
+    await expect(
+      payOrder({ items: [lineOf(drink, 2), lineOf(plan, 1)], discount: 0 }, { method: 'cash' }),
+    ).rejects.toThrow('Gói tập cần chọn hội viên');
+
+    expect(await db.orders.count()).toBe(0);
+    expect(await db.stockMovements.count()).toBe(0);
+    expect((await db.products.get(drink.id))!.stock).toBe(10);
+    expect(await db.debtEntries.count()).toBe(0);
+    expect(await db.memberships.count()).toBe(0);
+  });
+
+  it('huỷ đơn đã thanh toán đặt cancelledAt cho membership, hoàn kho và hoàn nợ', async () => {
+    const c = await addCustomer();
+    const drink = await addProduct({
+      name: 'Nước suối',
+      price: 10_000,
+      cost: 5_000,
+      unit: 'chai',
+      trackStock: true,
+      stock: 10,
+      plan: undefined,
+    });
+    const plan = await addProduct({ name: 'Gói 1 tháng', price: 300_000, plan: { months: 1 } });
+
+    const o = await payOrder(
+      {
+        items: [lineOf(drink, 1), lineOf(plan, 1)],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'debt' },
+    );
+    expect((await db.products.get(drink.id))!.stock).toBe(9);
+    expect((await db.customers.get(c.id))!.debt).toBe(310_000);
+    expect(await db.memberships.count()).toBe(1);
+
+    await cancelOrder(o.id);
+    const ms = await db.memberships.where('orderId').equals(o.id).toArray();
+    expect(ms).toHaveLength(1);
+    expect(typeof ms[0].cancelledAt).toBe('number');
+    expect((await db.orders.get(o.id))!.status).toBe('cancelled');
+    expect((await db.products.get(drink.id))!.stock).toBe(10);
+    expect((await db.customers.get(c.id))!.debt).toBe(0);
+  });
+
+  it('lưu đơn chờ không tạo membership; chỉ tạo khi thanh toán', async () => {
+    const c = await addCustomer();
+    const plan = await addProduct({ name: 'Gói 1 tháng', plan: { months: 1 } });
+
+    const open = await saveOpenOrder({
+      items: [lineOf(plan, 1)],
+      discount: 0,
+      customerId: c.id,
+      customerName: c.name,
+    });
+    expect(open.status).toBe('open');
+    expect(await db.memberships.count()).toBe(0);
+
+    await payOrder(
+      { id: open.id, items: open.items, discount: 0, customerId: c.id, customerName: c.name },
+      { method: 'cash' },
+    );
+    expect(await db.memberships.count()).toBe(1);
   });
 });

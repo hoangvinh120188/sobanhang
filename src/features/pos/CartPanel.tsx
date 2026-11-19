@@ -106,7 +106,7 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
         )}
       </div>
 
-      {(settings.modules.tables || settings.modules.debt) && (
+      {(settings.modules.tables || settings.modules.debt || settings.businessType === 'gym') && (
         <div className="flex shrink-0 flex-wrap gap-2 px-4 pt-3">
           {settings.modules.tables && (
             <select
@@ -126,10 +126,12 @@ export function CartPanel({ onPay, onSaved, onClose }: { onPay: () => void; onSa
               ))}
             </select>
           )}
-          {settings.modules.debt && (
+          {(settings.modules.debt || settings.businessType === 'gym') && (
             <button className="btn-secondary min-w-28 flex-1 justify-start px-3" onClick={() => setPicking(true)}>
               <Icon name="users" size={18} className="shrink-0" />
-              <span className="truncate">{cart.customerName ?? 'Khách lẻ'}</span>
+              <span className="truncate">
+                {cart.customerName ?? (settings.businessType === 'gym' ? 'Chọn hội viên' : 'Khách lẻ')}
+              </span>
             </button>
           )}
           {settings.modules.tables && !empty && (

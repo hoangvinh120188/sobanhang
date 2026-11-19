@@ -3,10 +3,13 @@ import { useMemo, useState } from 'react';
 import { useSettings } from '../../db/hooks';
 import { db } from '../../db/schema';
 import { fmt, vnd } from '../../domain/money';
-import { summarize } from '../../domain/report';
+import { monthKeyOf, monthRange, monthReport, summarize, type MonthReport } from '../../domain/report';
 import { dayKey, endOfDay, startOfDay } from '../../domain/util';
+import { renderMonthReport } from '../../printing/reportImage';
+import { Icon } from '../../ui/Icon';
 import { Empty } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
+import { ReportShareModal } from './ReportShareModal';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -20,6 +23,13 @@ const RANGES: { id: RangeId; label: string }[] = [
   { id: 'lastMonth', label: 'Tháng trước' },
 ];
 
+function monthKeyFor(id: 'month' | 'lastMonth', now = Date.now()): string {
+  const d = new Date(now);
+  const target =
+    id === 'lastMonth' ? new Date(d.getFullYear(), d.getMonth() - 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
+  return monthKeyOf(target.getTime());
+}
+
 function rangeOf(id: RangeId): [number, number] {
   const now = Date.now();
   const d = new Date(now);
@@ -32,12 +42,15 @@ function rangeOf(id: RangeId): [number, number] {
       return [startOfDay(now - 6 * DAY), endOfDay(now)];
     case 'month':
       return [new Date(d.getFullYear(), d.getMonth(), 1).getTime(), endOfDay(now)];
-    case 'lastMonth':
-      return [
-        new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(),
-        new Date(d.getFullYear(), d.getMonth(), 1).getTime() - 1,
-      ];
+    case 'lastMonth': {
+      const { from, to } = monthRange(monthKeyFor('lastMonth', now));
+      return [from, to];
+    }
   }
+}
+
+function signedVnd(n: number): string {
+  return n < 0 ? `-${vnd(-n)}` : vnd(n || 0);
 }
 
 /** Mọi ngày trong khoảng, kể cả ngày không bán được gì. */
@@ -57,26 +70,55 @@ const shortDay = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
 export function ReportsPage() {
   const settings = useSettings();
   const [rangeId, setRangeId] = useState<RangeId>('today');
+  const [sharingMonth, setSharingMonth] = useState<MonthReport | null>(null);
+  const isMonth = rangeId === 'month' || rangeId === 'lastMonth';
+  const monthKey = useMemo(() => (isMonth ? monthKeyFor(rangeId) : ''), [isMonth, rangeId]);
   const [from, to] = useMemo(() => rangeOf(rangeId), [rangeId]);
 
   const data = useLiveQuery(async () => {
+    if (isMonth) {
+      const { from: mFrom, to: mTo } = monthRange(monthKey);
+      const [mr, purchases] = await Promise.all([
+        monthReport(monthKey),
+        db.purchases.where('at').between(mFrom, mTo, true, true).toArray(),
+      ]);
+      return {
+        kind: 'month' as const,
+        month: mr,
+        purchased: purchases.reduce((s, p) => s + p.total, 0),
+      };
+    }
+
     const [orders, cash, purchases, debts] = await Promise.all([
       db.orders.where('paidAt').between(from, to, true, true).toArray(),
       db.cashEntries.where('at').between(from, to, true, true).toArray(),
       db.purchases.where('at').between(from, to, true, true).toArray(),
       db.debtEntries.where('at').between(from, to, true, true).toArray(),
     ]);
+    let cashIn = 0;
+    let drawerOut = 0;
+    let outsideOut = 0;
+    for (const c of cash) {
+      if (c.deletedAt) continue;
+      if (c.type === 'in') cashIn += c.amount;
+      else if (c.type === 'out') {
+        if (c.paidFrom === 'outside') outsideOut += c.amount;
+        else drawerOut += c.amount;
+      }
+    }
     return {
+      kind: 'range' as const,
       summary: summarize(orders),
-      cashIn: cash.filter((c) => c.type === 'in' && !c.deletedAt).reduce((s, c) => s + c.amount, 0),
-      cashOut: cash.filter((c) => c.type === 'out' && !c.deletedAt).reduce((s, c) => s + c.amount, 0),
+      cashIn,
+      drawerOut,
+      outsideOut,
       purchased: purchases.reduce((s, p) => s + p.total, 0),
       // Thu nợ là dòng trả nợ không gắn với đơn (dòng gắn đơn là huỷ đơn)
-      debtCollected: debts.filter((e) => e.amount < 0 && !e.orderId).reduce((s, e) => s - e.amount, 0),
+      debtCollected: debts.filter((e) => !e.deletedAt && e.amount < 0 && !e.orderId).reduce((s, e) => s - e.amount, 0),
     };
-  }, [from, to]);
+  }, [isMonth, monthKey, from, to]);
 
-  const s = data?.summary;
+  const s = data?.kind === 'month' ? data.month : data?.summary;
   const days = useMemo(() => daysBetween(from, to), [from, to]);
   const series = days.map((key) => s?.byDay.find((d) => d.dayKey === key) ?? { dayKey: key, revenue: 0, orderCount: 0 });
 
@@ -86,22 +128,155 @@ export function ReportsPage() {
       toolbar={
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
           {RANGES.map((r) => (
-            <button key={r.id} className={`chip ${rangeId === r.id ? 'chip-on' : ''}`} onClick={() => setRangeId(r.id)}>
+            <button
+              key={r.id}
+              type="button"
+              className={`chip min-h-11 ${rangeId === r.id ? 'chip-on' : ''}`}
+              onClick={() => setRangeId(r.id)}
+            >
               {r.label}
             </button>
           ))}
         </div>
       }
     >
-      {s && data && (
+      {data?.kind === 'month' && (
+        <div className="flex flex-col gap-3">
+          <button type="button" className="btn-primary w-full" onClick={() => setSharingMonth(data.month)}>
+            <Icon name="share" size={18} /> Gửi báo cáo tháng
+          </button>
+
+          <div className="card p-4">
+            <div className="text-sm text-stone-500">Doanh thu · Tháng {monthRange(data.month.month).label}</div>
+            <div className="text-4xl font-semibold text-brand-700 tabular-nums">{vnd(data.month.revenue)}</div>
+            <div className="mt-3 grid grid-cols-2 gap-3 border-t border-stone-100 pt-3">
+              <Stat label="Số đơn" value={fmt(data.month.orderCount)} />
+              <Stat
+                label="Trung bình / đơn"
+                value={vnd(data.month.orderCount ? data.month.revenue / data.month.orderCount : 0)}
+              />
+              <Stat label="Lãi gộp" value={signedVnd(data.month.grossProfit)} />
+              <Stat label="Tổng chi phí" value={vnd(data.month.totalExpenses)} />
+            </div>
+            <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-stone-100 pt-3">
+              <span className="font-medium text-stone-900">Lãi thực</span>
+              <span
+                className={`text-2xl font-semibold tabular-nums ${data.month.netProfit >= 0 ? 'text-brand-700' : 'text-red-600'}`}
+              >
+                {signedVnd(data.month.netProfit)}
+              </span>
+            </div>
+            <p className="mt-2 text-xs text-stone-500">
+              Lãi gộp = doanh thu − giá vốn. Lãi thực = lãi gộp − tổng chi phí + thu khác.
+            </p>
+          </div>
+
+          {series.length > 1 && <DailyBars series={series} />}
+
+          <div className="card p-4">
+            <h2 className="mb-3 font-medium text-stone-900">Doanh thu theo nhóm</h2>
+            {data.month.byCategory.length === 0 && <Empty>Chưa có doanh thu trong tháng này.</Empty>}
+            <div className="flex flex-col gap-3">
+              {data.month.byCategory.map((cat, i) => {
+                const maxRev = Math.max(data.month.byCategory[0]?.revenue ?? 1, 1);
+                return (
+                  <div key={cat.name}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate font-medium text-stone-900">{cat.name}</span>
+                      <span className="shrink-0 text-sm tabular-nums">
+                        <span className="text-stone-500">{fmt(cat.qty)} · </span>
+                        <span className="font-medium text-stone-900">{vnd(cat.revenue)}</span>
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 rounded-full bg-stone-100">
+                      <div
+                        className={`h-1.5 rounded-full ${i === 0 ? 'bg-brand-600' : 'bg-stone-900'}`}
+                        style={{ width: `${cat.revenue > 0 ? Math.max(2, (cat.revenue / maxRev) * 100) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="card p-4">
+            <h2 className="mb-3 font-medium text-stone-900">Chi phí theo loại</h2>
+            {data.month.expensesByCategory.length === 0 ? (
+              <Empty>Chưa có khoản chi nào trong tháng này.</Empty>
+            ) : (
+              <>
+                {data.month.expensesByCategory.map((exp) => (
+                  <div key={exp.category} className="flex items-baseline justify-between gap-3 py-1">
+                    <span className="min-w-0">
+                      <span className="text-stone-800">{exp.category}</span>
+                      {exp.outside > 0 && (
+                        <span className="ml-1.5 text-xs text-stone-500">
+                          ({exp.outside === exp.amount ? 'chủ trả ngoài' : `ngoài ${vnd(exp.outside)}`})
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0 font-medium text-stone-900 tabular-nums">{vnd(exp.amount)}</span>
+                  </div>
+                ))}
+                <div className="mt-2 flex justify-between border-t border-stone-200 pt-2 font-semibold text-stone-900">
+                  <span>Tổng chi phí</span>
+                  <span className="tabular-nums">{vnd(data.month.totalExpenses)}</span>
+                </div>
+                {data.month.outsideExpenses > 0 && data.month.drawerExpenses > 0 && (
+                  <p className="mt-1 text-xs text-stone-500 tabular-nums">
+                    Từ két: {vnd(data.month.drawerExpenses)} · Chủ trả ngoài: {vnd(data.month.outsideExpenses)}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="card p-4">
+            <h2 className="mb-3 font-medium text-stone-900">Tiền vào, tiền ra</h2>
+            <Line label="Bán thu tiền mặt" value={data.month.byMethod.cash} />
+            <Line label="Bán thu chuyển khoản" value={data.month.byMethod.transfer} />
+            {settings.modules.debt && <Line label="Bán ghi nợ (chưa thu)" value={data.month.byMethod.debt} muted />}
+            {settings.modules.debt && <Line label="Thu nợ cũ" value={data.month.debtCollected} />}
+            {data.month.cashIn > 0 && <Line label="Thu khác" value={data.month.cashIn} />}
+            {settings.modules.stock && <Line label="Nhập hàng" value={-data.purchased} />}
+            <Line label="Chi từ két" value={-data.month.drawerExpenses} />
+            {data.month.outsideExpenses > 0 && (
+              <Line label="Chi trả ngoài (không qua két)" value={-data.month.outsideExpenses} />
+            )}
+            {data.month.discount > 0 && <Line label="Đã giảm giá cho khách" value={data.month.discount} muted />}
+            <div className="mt-2 flex justify-between border-t border-stone-200 pt-2 font-semibold text-stone-900">
+              <span>Tiền thực còn lại</span>
+              <span className="tabular-nums">
+                {vnd(
+                  data.month.byMethod.cash +
+                    data.month.byMethod.transfer +
+                    data.month.debtCollected +
+                    data.month.cashIn -
+                    data.purchased -
+                    data.month.drawerExpenses -
+                    data.month.outsideExpenses,
+                )}
+              </span>
+            </div>
+          </div>
+
+          <TopProducts top={data.month.top} />
+        </div>
+      )}
+
+      {data?.kind === 'range' && (
         <div className="flex flex-col gap-3">
           <div className="card p-4">
             <div className="text-sm text-stone-500">Doanh thu</div>
-            <div className="text-4xl font-semibold text-brand-700 tabular-nums">{vnd(s.revenue)}</div>
+            <div className="text-4xl font-semibold text-brand-700 tabular-nums">{vnd(data.summary.revenue)}</div>
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-stone-100 pt-3">
-              <Stat label="Số đơn" value={fmt(s.orderCount)} />
-              <Stat label="Trung bình / đơn" value={vnd(s.orderCount ? s.revenue / s.orderCount : 0)} />
-              <Stat label="Lãi gộp" value={vnd(s.profit)} />
+              <Stat label="Số đơn" value={fmt(data.summary.orderCount)} />
+              <Stat
+                label="Trung bình / đơn"
+                value={vnd(data.summary.orderCount ? data.summary.revenue / data.summary.orderCount : 0)}
+              />
+              <Stat label="Lãi gộp" value={vnd(data.summary.profit)} />
             </div>
             <p className="mt-2 text-xs text-stone-500">
               Lãi gộp = doanh thu − giá vốn hàng đã bán. Món chưa nhập giá vốn được tính vốn bằng 0.
@@ -112,50 +287,74 @@ export function ReportsPage() {
 
           <div className="card p-4">
             <h2 className="mb-3 font-medium text-stone-900">Tiền vào, tiền ra</h2>
-            <Line label="Bán thu tiền mặt" value={s.byMethod.cash} />
-            <Line label="Bán thu chuyển khoản" value={s.byMethod.transfer} />
-            {settings.modules.debt && <Line label="Bán ghi nợ (chưa thu)" value={s.byMethod.debt} muted />}
+            <Line label="Bán thu tiền mặt" value={data.summary.byMethod.cash} />
+            <Line label="Bán thu chuyển khoản" value={data.summary.byMethod.transfer} />
+            {settings.modules.debt && <Line label="Bán ghi nợ (chưa thu)" value={data.summary.byMethod.debt} muted />}
             {settings.modules.debt && <Line label="Thu nợ cũ" value={data.debtCollected} />}
             {data.cashIn > 0 && <Line label="Thu khác" value={data.cashIn} />}
             {settings.modules.stock && <Line label="Nhập hàng" value={-data.purchased} />}
-            <Line label="Chi khác" value={-data.cashOut} />
-            {s.discount > 0 && <Line label="Đã giảm giá cho khách" value={s.discount} muted />}
+            <Line label="Chi từ két" value={-data.drawerOut} />
+            {data.outsideOut > 0 && <Line label="Chi trả ngoài (không qua két)" value={-data.outsideOut} />}
+            {data.summary.discount > 0 && <Line label="Đã giảm giá cho khách" value={data.summary.discount} muted />}
             <div className="mt-2 flex justify-between border-t border-stone-200 pt-2 font-semibold text-stone-900">
               <span>Tiền thực còn lại</span>
               <span className="tabular-nums">
                 {vnd(
-                  s.byMethod.cash + s.byMethod.transfer + data.debtCollected + data.cashIn - data.purchased - data.cashOut,
+                  data.summary.byMethod.cash +
+                    data.summary.byMethod.transfer +
+                    data.debtCollected +
+                    data.cashIn -
+                    data.purchased -
+                    data.drawerOut -
+                    data.outsideOut,
                 )}
               </span>
             </div>
           </div>
 
-          <div className="card p-4">
-            <h2 className="mb-3 font-medium text-stone-900">Món bán chạy</h2>
-            {s.top.length === 0 && <Empty>Chưa bán được món nào trong khoảng này.</Empty>}
-            <div className="flex flex-col gap-3">
-              {s.top.slice(0, 10).map((p, i) => (
-                <div key={p.name}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate font-medium text-stone-900">{p.name}</span>
-                    <span className="shrink-0 text-sm tabular-nums">
-                      <span className="text-stone-500">{fmt(p.qty)} · </span>
-                      <span className="font-medium text-stone-900">{vnd(p.revenue)}</span>
-                    </span>
-                  </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-stone-100">
-                    <div
-                      className={`h-1.5 rounded-full ${i === 0 ? 'bg-brand-600' : 'bg-stone-900'}`}
-                      style={{ width: `${Math.max(2, (p.revenue / s.top[0].revenue) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <TopProducts top={data.summary.top} />
         </div>
       )}
+
+      {sharingMonth && (
+        <ReportShareModal
+          title={`Báo cáo tháng ${monthRange(sharingMonth.month).label}`}
+          filename={`bao-cao-thang-${sharingMonth.month}.png`}
+          shareTitle={`Báo cáo tháng ${monthRange(sharingMonth.month).label}`}
+          shareLabel="Gửi báo cáo tháng"
+          render={() => renderMonthReport(sharingMonth, settings)}
+          onClose={() => setSharingMonth(null)}
+        />
+      )}
     </Page>
+  );
+}
+
+function TopProducts({ top }: { top: { name: string; qty: number; revenue: number }[] }) {
+  return (
+    <div className="card p-4">
+      <h2 className="mb-3 font-medium text-stone-900">Món bán chạy</h2>
+      {top.length === 0 && <Empty>Chưa bán được món nào trong khoảng này.</Empty>}
+      <div className="flex flex-col gap-3">
+        {top.slice(0, 10).map((p, i) => (
+          <div key={p.name}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate font-medium text-stone-900">{p.name}</span>
+              <span className="shrink-0 text-sm tabular-nums">
+                <span className="text-stone-500">{fmt(p.qty)} · </span>
+                <span className="font-medium text-stone-900">{vnd(p.revenue)}</span>
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-stone-100">
+              <div
+                className={`h-1.5 rounded-full ${i === 0 ? 'bg-brand-600' : 'bg-stone-900'}`}
+                style={{ width: `${Math.max(2, (p.revenue / top[0].revenue) * 100)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -199,6 +398,7 @@ function DailyBars({ series }: { series: { dayKey: string; revenue: number; orde
         {series.map((d, i) => (
           <button
             key={d.dayKey}
+            type="button"
             className="group flex h-full min-w-0 flex-1 items-end"
             aria-label={`${shortDay(d.dayKey)}: ${vnd(d.revenue)}, ${d.orderCount} đơn`}
             onMouseEnter={() => setActive(i)}
