@@ -3,9 +3,12 @@ import { addMemberLevel, removeMemberLevel, renameMemberLevel } from '../db/hook
 import { db, defaultSettings, type Membership } from '../db/schema';
 import {
   addMonths,
+  calcPlanEndDay,
+  dayPlanEndDay,
   daysLeft,
   memberSummary,
   membershipStatus,
+  nextPaymentDay,
   pauseMembership,
   planEndDay,
   planPrice,
@@ -46,6 +49,13 @@ describe('addMonths & planEndDay', () => {
     expect(planEndDay('2026-01-31', 1)).toBe('2026-02-27');
     expect(planEndDay('2024-01-31', 1)).toBe('2024-02-28');
   });
+
+  it('gói ngày tính đúng endDay theo số ngày × qty (1 ngày → hết trong ngày, 1 ngày qty 3 → 3 ngày)', () => {
+    expect(dayPlanEndDay('2026-11-19', 1)).toBe('2026-11-19');
+    expect(calcPlanEndDay('2026-11-19', { months: 0, days: 1 }, 1)).toBe('2026-11-19');
+    expect(calcPlanEndDay('2026-11-19', { months: 0, days: 1 }, 3)).toBe('2026-11-21');
+    expect(calcPlanEndDay('2026-11-29', { months: 0, days: 2 }, 2)).toBe('2026-12-02');
+  });
 });
 
 describe('renewalStart', () => {
@@ -82,6 +92,18 @@ describe('renewalStart', () => {
     });
     expect(renewalStart([monthly], true, today)).toBe(today);
     expect(renewalStart([sessionPlan], false, today)).toBe(today);
+  });
+
+  it('gói ngày luôn bắt đầu hôm nay và không làm gói tháng nối theo', () => {
+    const monthly = mkMembership({ startDay: '2026-11-01', endDay: '2026-12-18' });
+    const dayPass = mkMembership({
+      id: 'md',
+      startDay: today,
+      endDay: '2026-11-21',
+      days: 3,
+    });
+    expect(renewalStart([monthly], { days: 1 }, today)).toBe(today);
+    expect(renewalStart([dayPass], false, today)).toBe(today);
   });
 });
 
@@ -170,6 +192,30 @@ describe('memberSummary', () => {
     // Chuỗi ngắn vẫn sắp hết
     const short = mkMembership({ id: 'short', startDay: '2026-11-23', endDay: '2026-11-24' });
     expect(memberSummary([cur, short], today)).toMatchObject({ status: 'expiring', endDay: '2026-11-24' });
+  });
+
+  it('nextPaymentDay trả về ngày sau hạn cuối chuỗi gói tháng', () => {
+    const nov = mkMembership({ id: 'nov', startDay: '2026-11-10', endDay: '2026-12-09' });
+    expect(nextPaymentDay(memberSummary([nov], '2026-11-19'))).toBe('2026-12-10');
+
+    const dec = mkMembership({ id: 'dec', startDay: '2026-12-10', endDay: '2027-01-09' });
+    expect(nextPaymentDay(memberSummary([nov, dec], '2026-11-19'))).toBe('2027-01-10');
+
+    const sess = mkMembership({
+      id: 'sess',
+      startDay: '2026-11-10',
+      endDay: '2027-01-09',
+      sessionsTotal: 12,
+    });
+    expect(nextPaymentDay(memberSummary([sess], '2026-11-19'))).toBeUndefined();
+
+    const dayPass = mkMembership({ id: 'day', startDay: '2026-11-19', endDay: '2026-11-19', days: 1 });
+    const daySummary = memberSummary([dayPass], '2026-11-19');
+    expect(daySummary.status).toBe('active');
+    expect(nextPaymentDay(daySummary)).toBeUndefined();
+
+    expect(nextPaymentDay(memberSummary([nov], '2026-12-15'))).toBeUndefined();
+    expect(nextPaymentDay(memberSummary([], '2026-11-19'))).toBeUndefined();
   });
 });
 

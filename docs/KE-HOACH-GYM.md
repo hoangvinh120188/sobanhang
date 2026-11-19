@@ -1,8 +1,8 @@
 # Kế hoạch: Sổ Bán Hàng cho phòng gym
 
-Lập ngày 19/11/2026. Trạng thái: **đợt 1 (TASK-032) và đợt 1b (TASK-033) đã xong, đã thử trên trình duyệt**,
-chưa commit, chưa phát hành. Tiếp theo: đợt 2 (điểm danh). Việc nhỏ còn lại: bán gói có cấp độ cho hội viên chưa có
-cấp thì tự ghi cấp đó vào hồ sơ; chi tiết hội viên hiện hạn cuối chuỗi khi đã gia hạn trước.
+Lập ngày 19/11/2026. Trạng thái: **đợt 1, 1b, 2 (TASK-032, 033, 034) đã xong, đã thử trên trình duyệt, đã
+commit**, chưa phát hành. Tiếp theo: đợt 3 (huấn luyện viên PT) hoặc phía học viên (đợt 4–5), chờ chủ dự án chọn.
+Chưa thử: quét thẻ QR bằng camera thật, khổ 360px với thanh dưới 5 nút của gym.
 Loại chi mặc định không có "Nhập hàng" (tiền hàng đã tính qua giá vốn/phiếu nhập, tránh trừ hai lần).
 
 ## 1. Phòng gym cần gì
@@ -194,6 +194,76 @@ bảo lưu không giới hạn số ngày; "sắp hết hạn" = còn ≤ 7 ngà
 - **Cài đặt**: mục "Cấp độ học viên": thêm / đổi tên / xoá. Đổi tên thì cập nhật `levelPrices` của các gói và
   `level` của hội viên.
 - **Màn bán hàng**: dải nhỏ "N hội viên sắp hết hạn" (khi N > 0), bấm vào mở danh sách Hội viên lọc Sắp hết.
+
+## 9. Đặc tả đợt 2: Quầy lễ tân, vé ngày, điểm danh tuỳ chọn (chủ dự án yêu cầu 19/11/2026)
+
+Thực tế các phòng gym:
+- **Nhiều phòng không điểm danh.** Vào ngày 10 tháng này thì ngày 10 tháng sau đóng tiếp: gói tháng **tự hết ngày
+  theo lịch** (đã có ở đợt 1, không cần điểm danh). App chỉ cần nhắc đúng **ngày đóng tiền tiếp**.
+- **Có hội viên đóng theo ngày**: mỗi lần tới tập đóng tiền một lần (vé ngày).
+- Lễ tân cần: **tìm hội viên → thấy ngay tình trạng → thu tiền → lưu**, ít bước.
+
+### Dữ liệu (version 4, `SCHEMA_VERSION = 4`)
+- `ProductPlan.days?: number`: gói tính theo **ngày** (vé ngày = `days: 1`, `months: 0`). Có `days` thì bỏ qua
+  `months`: `endDay = startDay + days × qty − 1`. Gói ngày **luôn bắt đầu hôm nay** (không nối tiếp), không ảnh hưởng
+  `renewalStart` của gói tháng (gói tháng chỉ nối tiếp gói tháng).
+- `Settings.gymCheckIn?: boolean`: phòng có điểm danh hay không. Không có = **tắt**.
+- Bảng mới `checkIns` (index `'id, customerId, membershipId, dayKey, at'`):
+  ```ts
+  export interface CheckIn extends Base {
+    customerId: string;
+    /** Gói dùng cho lượt này; không có = vào không theo gói (cho vào dù hết hạn) */
+    membershipId?: string;
+    /** Lượt này có trừ 1 buổi của gói buổi không */
+    usedSession: boolean;
+    dayKey: string;
+    at: number;
+  }
+  ```
+- `TABLE_NAMES` thêm `'checkIns'`. File sao lưu version 2, 3 vẫn khôi phục được.
+
+### Luật (`src/domain/membership.ts` hoặc `src/domain/checkin.ts`, có test)
+- Bán gói ngày cho **hội viên** → tạo membership như gói khác (để có lịch sử những ngày đã tập) **và** tự tạo một
+  `checkIn` hôm nay gắn gói đó (`usedSession: false`), cùng transaction với đơn. Bán vé ngày **không** gắn hội viên
+  (khách vãng lai) → chỉ là đơn bán bình thường, không tạo gì thêm, **không** báo lỗi "cần chọn hội viên".
+  (Gói tháng / gói buổi vẫn bắt buộc có hội viên như đợt 1.)
+- `checkIn(customerId, today)`: chọn gói để dùng: ưu tiên gói **buổi** còn hạn còn buổi (trừ 1 buổi:
+  `sessionsUsed + 1`, `usedSession: true`), không có thì gói tháng/ngày còn hạn (không trừ gì). Không có gói nào
+  dùng được (hết hạn, bảo lưu, chưa có) → ném lỗi có mã để giao diện hỏi "Vẫn cho vào?"; nếu lễ tân đồng ý →
+  `checkIn(..., { force: true })` tạo lượt không có `membershipId`.
+- Điểm danh lần 2 trong cùng ngày bằng gói buổi → ném lỗi có mã "đã điểm danh hôm nay" để giao diện hỏi lại trước
+  khi trừ thêm buổi.
+- `undoCheckIn(id)`: chỉ trong ngày; xoá mềm lượt đó, nếu đã trừ buổi thì hoàn lại 1 buổi. Tất cả trong transaction.
+- Huỷ đơn bán vé ngày → huỷ membership (đã có) và xoá mềm `checkIn` tạo kèm đơn đó.
+- `nextPaymentDay(summary)`: ngày đóng tiền tiếp = ngày sau hạn cuối chuỗi gói tháng (ví dụ gói 10/11 → 09/12 thì
+  đóng tiếp 10/12).
+
+### Giao diện (chỉ gym)
+- **Màn Lễ tân** (mới, nút đầu tiên trên thanh dưới khi là gym, đường dẫn `#/le-tan`; màn Bán hàng vẫn còn để bán
+  nước, dụng cụ):
+  - Ô tìm lớn (tên / số điện thoại, không dấu vẫn tìm được) + nút **Quét thẻ** (dùng camera như quét mã vạch có sẵn).
+  - Chưa gõ gì: danh sách "Hôm nay đã vào" (khi bật điểm danh hoặc có vé ngày) và "Sắp đến ngày đóng tiền".
+  - Chọn một hội viên → thẻ lớn: tên, số điện thoại, cấp độ, **chip trạng thái**, "Đóng tiền tiếp: 10/12" hoặc
+    "Còn 5 buổi", nợ (nếu có). Các nút lớn:
+    - **Thu vé ngày** (khi phòng có món gói ngày): chọn giá theo cấp (mặc định cấp hội viên), chọn Tiền mặt /
+      Chuyển khoản (hiện QR như màn thu tiền hiện có) → bấm **Đã thu** → lưu đơn + gói ngày + lượt vào. Một màn,
+      không qua giỏ hàng.
+    - **Đóng tiền tháng / Gia hạn**: chọn gói (danh sách gói tháng, gói buổi) → chọn cấp → cách trả → **Đã thu**.
+      Cùng một màn thu tiền gọn như trên (dùng chung).
+    - **Điểm danh** (chỉ khi bật điểm danh, hoặc hội viên có gói buổi): bấm một lần là xong, báo "Đã điểm danh ·
+      còn N buổi". Hết hạn → hỏi "Hội viên đã hết hạn. Vẫn cho vào?" kèm nút nhanh "Thu vé ngày".
+    - **Xem chi tiết** → trang chi tiết hội viên hiện có.
+  - Không tìm thấy → nút "Thêm hội viên '<chữ đã gõ>'" (tên, số điện thoại, cấp độ) rồi quay lại thẻ hội viên đó.
+  - Thu tiền xong có nút In / Chia sẻ bill như hiện có.
+- **Thẻ hội viên**: ở chi tiết hội viên, nút "Thẻ hội viên" → ảnh thẻ (tên phòng, tên hội viên, mã QR chứa
+  `SBH-HV:<id hội viên>`) để chia sẻ qua Zalo / in. Quét thẻ ở màn Lễ tân mở đúng hội viên đó.
+- **Cài đặt** (gym): công tắc "Điểm danh khi hội viên tới" (mặc định tắt) kèm dòng giải thích: "Tắt: gói tháng tự
+  hết theo ngày, không cần điểm danh. Gói buổi vẫn cần điểm danh để trừ buổi."
+- **Danh sách / chi tiết hội viên**: thay "đến dd/mm" bằng "Đóng tiếp dd/mm" cho gói tháng; chi tiết hội viên hiện
+  hạn cuối chuỗi (đã gia hạn trước) và "Lịch sử tới tập" (các lượt vào, mới nhất trên).
+- Bán gói có cấp độ cho hội viên chưa có cấp → tự ghi cấp đó vào hồ sơ hội viên.
+- Dữ liệu mẫu gym thêm "Vé tập 1 ngày" 30.000 (Sinh viên 25.000, VIP 40.000).
+- **Báo cáo** (gym): "Lượt tập hôm nay", "Vé ngày bán được" trong báo cáo ngày.
 
 ## 8. Đặc tả đợt 1b: Chốt ca, chốt tháng, chi phí (chủ dự án yêu cầu 19/11/2026)
 

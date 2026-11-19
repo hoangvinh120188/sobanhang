@@ -1,15 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useCustomerMemberships, useSettings } from '../../db/hooks';
-import { db, type Membership } from '../../db/schema';
+import { useCustomerCheckIns, useCustomerMemberships, useSettings } from '../../db/hooks';
+import { db, type CheckIn, type Membership } from '../../db/schema';
+import { undoCheckIn } from '../../domain/checkin';
 import { collectDebt } from '../../domain/debt';
 import {
   daysLeft,
   diffDays,
   fmtDay,
+  fmtShortDay,
   memberSummary,
   membershipStatus,
+  nextPaymentDay,
   pauseMembership,
   resumeMembership,
   sessionsLeft,
@@ -18,11 +21,13 @@ import {
 } from '../../domain/membership';
 import { vnd } from '../../domain/money';
 import { dayKey, fmtDateTime } from '../../domain/util';
+import { renderMemberCard } from '../../printing/memberCard';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Field, MoneyInput } from '../../ui/inputs';
 import { Modal } from '../../ui/Modal';
 import { useCart } from '../pos/cartStore';
+import { PrintModal } from '../pos/PrintModal';
 
 export const MEMBER_STATUS_META: Record<MemberSummaryStatus | MembershipStatus, { label: string; cls: string }> = {
   active: { label: 'Còn hạn', cls: 'bg-emerald-100 text-emerald-800' },
@@ -34,8 +39,11 @@ export const MEMBER_STATUS_META: Record<MemberSummaryStatus | MembershipStatus, 
   none: { label: 'Chưa có gói', cls: 'bg-stone-100 text-stone-500' },
 };
 
-function remainingText(m: Membership, today: string): string {
-  const days = daysLeft(m, today);
+function remainingText(m: Membership, today: string, chainEndDay?: string): string {
+  const days =
+    chainEndDay && !m.pausedFrom
+      ? Math.max(0, diffDays(m.startDay > today ? m.startDay : today, chainEndDay) + 1)
+      : daysLeft(m, today);
   const leftSess = sessionsLeft(m);
   if (leftSess !== undefined) {
     return `Còn ${leftSess}/${m.sessionsTotal} buổi · còn ${days} ngày`;
@@ -48,11 +56,13 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
   const navigate = useNavigate();
   const customer = useLiveQuery(() => db.customers.get(customerId), [customerId]);
   const memberships = useCustomerMemberships(customerId);
+  const checkIns = useCustomerCheckIns(customerId);
   const entries = useLiveQuery(
     async () => (await db.debtEntries.where('customerId').equals(customerId).toArray()).sort((a, b) => b.at - a.at),
     [customerId],
   );
   const [amount, setAmount] = useState(0);
+  const [showCard, setShowCard] = useState(false);
   if (!customer) return null;
 
   const today = dayKey(Date.now());
@@ -60,6 +70,9 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
   const summary = memberSummary(list, today);
   const current = summary.current;
   const currentMeta = MEMBER_STATUS_META[summary.status];
+  const chainEndDay = current ? (summary.endDay ?? current.endDay) : undefined;
+  const nextPay = nextPaymentDay(summary);
+  const membershipById = new Map(list.map((m) => [m.id, m]));
 
   const configuredLevels = settings.memberLevels ?? [];
   const levelOptions =
@@ -144,21 +157,49 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
     onClose();
   };
 
-  const canPause = current && (summary.status === 'active' || summary.status === 'expiring');
+  const handleUndoCheckIn = async (ci: CheckIn) => {
+    const ok = await confirmDialog({
+      title: 'Huỷ lượt điểm danh này?',
+      message: ci.usedSession ? 'Hệ thống sẽ hoàn lại 1 buổi vào gói tập.' : undefined,
+      okText: 'Huỷ lượt',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await undoCheckIn(ci.id, today);
+      toast('Đã huỷ lượt điểm danh');
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const canPause =
+    current && current.days === undefined && (summary.status === 'active' || summary.status === 'expiring');
   const canResume = current && summary.status === 'paused';
 
   return (
+    <>
     <Modal title={customer.name} onClose={onClose}>
       <div className="flex flex-col gap-4">
-        {customer.phone && (
-          <a href={`tel:${customer.phone.replace(/\s+/g, '')}`} className="btn-secondary w-full justify-between">
-            <span className="flex items-center gap-2">
-              <Icon name="phone" size={18} />
-              <span className="tabular-nums">{customer.phone}</span>
-            </span>
-            <span className="text-sm font-medium text-brand-700">Gọi ngay</span>
-          </a>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {customer.phone && (
+            <a href={`tel:${customer.phone.replace(/\s+/g, '')}`} className="btn-secondary min-w-0 flex-1 justify-between px-3">
+              <span className="flex min-w-0 items-center gap-2">
+                <Icon name="phone" size={18} className="shrink-0" />
+                <span className="truncate tabular-nums">{customer.phone}</span>
+              </span>
+              <span className="shrink-0 text-sm font-medium text-brand-700">Gọi</span>
+            </a>
+          )}
+          <button
+            type="button"
+            className="btn-secondary shrink-0 px-3"
+            onClick={() => setShowCard(true)}
+          >
+            <Icon name="scan" size={18} />
+            <span>Thẻ hội viên</span>
+          </button>
+        </div>
 
         <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4">
           <div className="flex items-center justify-between gap-2">
@@ -171,11 +212,21 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
             <>
               <div className="mt-1.5 text-lg font-semibold text-stone-900">{current.name}</div>
               <div className="mt-1 text-sm text-stone-600 tabular-nums">
-                {fmtDay(current.startDay)} → {fmtDay(current.endDay)}
+                {fmtDay(current.startDay)} → {fmtDay(chainEndDay!)}
               </div>
+              {summary.endDay && summary.endDay !== current.endDay && (
+                <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
+                  Đã gia hạn nối tiếp (gói hiện tại đến {fmtDay(current.endDay)})
+                </div>
+              )}
               <div className="mt-1 text-sm font-medium text-stone-800 tabular-nums">
-                {remainingText(current, today)}
+                {remainingText(current, today, summary.endDay)}
               </div>
+              {nextPay && (
+                <div className="mt-1 text-sm font-medium text-brand-700 tabular-nums">
+                  Đóng tiếp {fmtShortDay(nextPay)} ({fmtDay(nextPay)})
+                </div>
+              )}
               {current.pausedFrom && (
                 <div className="mt-1 text-xs text-stone-600 tabular-nums">
                   Đang bảo lưu từ {fmtDay(current.pausedFrom)}
@@ -275,7 +326,7 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
                         {m.pausedDays > 0 && ` · bảo lưu ${m.pausedDays} ngày`}
                       </div>
                     </div>
-                    {m.id !== current?.id && (st === 'active' || st === 'expiring') && (
+                    {m.id !== current?.id && m.days === undefined && (st === 'active' || st === 'expiring') && (
                       <button
                         type="button"
                         className="btn-secondary min-h-11 shrink-0 px-3 text-xs"
@@ -291,6 +342,51 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
                         onClick={() => void handleResume(m)}
                       >
                         Tiếp tục
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <div className="label">Lịch sử tới tập</div>
+          {!checkIns || checkIns.length === 0 ? (
+            <p className="text-sm text-stone-500">Chưa có lượt tập nào.</p>
+          ) : (
+            <div className="divide-y divide-stone-100 rounded-2xl border border-stone-200">
+              {checkIns.map((ci) => {
+                const plan = ci.membershipId ? membershipById.get(ci.membershipId) : undefined;
+                const isDayPass = plan?.days !== undefined;
+                return (
+                  <div key={ci.id} className="flex min-h-14 items-center gap-3 px-3 py-2 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-stone-900 tabular-nums">{fmtDateTime(ci.at)}</span>
+                        {isDayPass && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                            Vé ngày
+                          </span>
+                        )}
+                        {ci.usedSession && (
+                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">
+                            -1 buổi
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 truncate text-stone-500">
+                        {plan ? plan.name : 'Vào không theo gói'}
+                      </div>
+                    </div>
+                    {ci.dayKey === today && !isDayPass && (
+                      <button
+                        type="button"
+                        className="btn-ghost min-h-11 shrink-0 px-3 text-xs text-stone-600"
+                        onClick={() => void handleUndoCheckIn(ci)}
+                      >
+                        Huỷ
                       </button>
                     )}
                   </div>
@@ -347,5 +443,15 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
         </button>
       </div>
     </Modal>
+    {showCard && (
+      <PrintModal
+        title="Thẻ hội viên"
+        shareTitle="Thẻ hội viên"
+        filename={`the-hoi-vien-${customer.id.slice(0, 8)}.png`}
+        render={() => renderMemberCard(customer, settings)}
+        onClose={() => setShowCard(false)}
+      />
+    )}
+    </>
   );
 }

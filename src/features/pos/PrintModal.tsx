@@ -25,6 +25,7 @@ export function PrintModal({
   title,
   render,
   filename,
+  shareTitle,
   autoPrint = 'off',
   top,
   followUp,
@@ -33,6 +34,7 @@ export function PrintModal({
   title: string;
   render: () => Promise<HTMLCanvasElement>;
   filename: string;
+  shareTitle?: string;
   autoPrint?: AutoPrintMode;
   top?: ReactNode;
   followUp?: FollowUpPrint;
@@ -227,7 +229,7 @@ export function PrintModal({
               <button
                 className="btn-secondary min-w-32 flex-1 px-2 text-sm whitespace-nowrap sm:text-base"
                 disabled={busy || !src}
-                onClick={() => run((c) => shareCanvas(c, filename))}
+                onClick={() => run((c) => shareCanvas(c, filename, shareTitle ?? title))}
               >
                 <Icon name="share" size={18} /> Chia sẻ
               </button>

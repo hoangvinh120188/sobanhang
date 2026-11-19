@@ -48,7 +48,7 @@ export function Shell() {
             to={n.to}
             end={n.to === '/'}
             className={({ isActive }) =>
-              `flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-xs leading-tight font-medium transition-colors duration-150 md:flex-none md:py-3 ${isActive ? 'text-brand-700' : 'text-stone-500'}`
+              `flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl ${items.length > 4 ? 'px-0.5' : 'px-1'} text-center text-xs leading-tight font-medium transition-colors duration-150 md:flex-none md:px-1 md:py-3 ${isActive ? 'text-brand-700' : 'text-stone-500'}`
             }
           >
             <Icon name={n.icon} size={24} />

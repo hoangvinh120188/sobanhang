@@ -120,7 +120,8 @@ export function PosPage() {
       let n = 0;
       for (const c of customers) {
         if (c.deletedAt) continue;
-        if (memberSummary(byCustomer.get(c.id) ?? [], todayKey).status === 'expiring') n++;
+        const summary = memberSummary(byCustomer.get(c.id) ?? [], todayKey);
+        if (summary.status === 'expiring' && summary.current?.days === undefined) n++;
       }
       return n;
     }, [settings.businessType]) ?? 0;

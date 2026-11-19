@@ -28,6 +28,7 @@ export function LevelPicker({
     useCart.getState().add(product, [], 1, undefined, {
       name: `${product.name} · ${picked}`,
       price: selectedPrice,
+      level: picked,
     });
     onClose();
   };
@@ -45,8 +46,9 @@ export function LevelPicker({
       <div className="flex flex-col gap-3">
         {product.plan && (
           <p className="text-sm text-stone-600">
-            {product.plan.sessions !== undefined ? `${product.plan.sessions} buổi · ` : ''}
-            {product.plan.months} tháng
+            {product.plan.days && product.plan.days > 0
+              ? `${product.plan.days} ngày`
+              : `${product.plan.sessions !== undefined ? `${product.plan.sessions} buổi · ` : ''}${product.plan.months} tháng`}
           </p>
         )}
         <div className="flex flex-col gap-2">

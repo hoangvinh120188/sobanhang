@@ -300,7 +300,7 @@ describe('sao lưu', () => {
     );
 
     const before = await exportBackup();
-    expect(before.schemaVersion).toBe(3);
+    expect(before.schemaVersion).toBe(4);
     expect(before.data.memberships).toHaveLength(1);
 
     await db.delete();
@@ -309,6 +309,40 @@ describe('sao lưu', () => {
 
     const after = await exportBackup();
     expect(after.data).toEqual(before.data);
+  });
+
+  it('khôi phục file sao lưu schemaVersion 3 không có checkIns thành công', async () => {
+    await db.checkIns.add({
+      ...stamp(),
+      customerId: 'old-c',
+      usedSession: false,
+      dayKey: '2026-11-19',
+      at: 1_700_000_000_000,
+    });
+    const v3Json = JSON.stringify({
+      app: 'quanly-shop',
+      schemaVersion: 3,
+      exportedAt: 1_700_000_000_000,
+      data: {
+        settings: [{ ...defaultSettings(), shopName: 'Gym v3', onboarded: true, businessType: 'gym' }],
+        categories: [],
+        products: [],
+        modifierGroups: [],
+        diningTables: [],
+        orders: [],
+        customers: [{ ...stamp(), name: 'Anh Bình', phone: '0900000004', note: '', debt: 0 }],
+        debtEntries: [],
+        purchases: [],
+        stockMovements: [],
+        cashEntries: [],
+        shifts: [],
+        memberships: [],
+      },
+    });
+    await restoreBackup(parseBackup(v3Json));
+    expect((await db.settings.get('main'))?.shopName).toBe('Gym v3');
+    expect(await db.customers.count()).toBe(1);
+    expect(await db.checkIns.count()).toBe(0);
   });
 });
 
@@ -321,7 +355,7 @@ describe('dữ liệu mẫu gym', () => {
     const products = await db.products.toArray();
     const plans = products.filter((p) => !!p.plan);
     const drinks = products.filter((p) => !p.plan);
-    expect(plans).toHaveLength(5);
+    expect(plans).toHaveLength(6);
     expect(drinks).toHaveLength(7);
     expect(plans.every((p) => p.trackStock === false)).toBe(true);
     expect(drinks.every((p) => p.trackStock === true)).toBe(true);
@@ -338,6 +372,14 @@ describe('dữ liệu mẫu gym', () => {
       months: 2,
       sessions: 12,
       levelPrices: { Thường: 250_000, 'Sinh viên': 213_000, VIP: 325_000 },
+    });
+
+    const dayPass = plans.find((p) => p.name === 'Vé tập 1 ngày')!;
+    expect(dayPass.price).toBe(30_000);
+    expect(dayPass.plan).toEqual({
+      months: 0,
+      days: 1,
+      levelPrices: { Thường: 30_000, 'Sinh viên': 25_000, VIP: 40_000 },
     });
   });
 });

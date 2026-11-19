@@ -1,6 +1,6 @@
-import { db, type Membership, type Order, type OrderItem, type PaymentMethod } from '../db/schema';
+import { db, type CheckIn, type Membership, type Order, type OrderItem, type PaymentMethod } from '../db/schema';
 import { addDebtEntry } from './debt';
-import { planEndDay, renewalStart } from './membership';
+import { dayPlanEndDay, isDayPlan, planEndDay, renewalStart } from './membership';
 import { canDo } from './orderState';
 import { moveStock } from './stock';
 import { dayKey, stamp, uid } from './util';
@@ -15,13 +15,14 @@ export function sameModifiers(a: OrderItem['modifiers'], b: OrderItem['modifiers
 
 /** Hai dòng giống nhau khi cùng món, cùng tên/giá, cùng size/topping và cùng ghi chú (trim, không phân biệt hoa thường). */
 export function sameLine(
-  a: Pick<OrderItem, 'productId' | 'modifiers' | 'note'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
-  b: Pick<OrderItem, 'productId' | 'modifiers' | 'note'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
+  a: Pick<OrderItem, 'productId' | 'modifiers' | 'note' | 'level'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
+  b: Pick<OrderItem, 'productId' | 'modifiers' | 'note' | 'level'> & Partial<Pick<OrderItem, 'name' | 'price'>>,
 ): boolean {
   return (
     a.productId === b.productId &&
     (a.name === undefined || b.name === undefined || a.name === b.name) &&
     (a.price === undefined || b.price === undefined || a.price === b.price) &&
+    (a.level ?? '') === (b.level ?? '') &&
     sameModifiers(a.modifiers, b.modifiers) &&
     normalizeNote(a.note).toLowerCase() === normalizeNote(b.note).toLowerCase()
   );
@@ -167,13 +168,13 @@ export async function payOrder(
   if (pay.method === 'debt' && !draft.customerId) throw new Error('Bán ghi nợ cần chọn khách hàng');
   return db.transaction(
     'rw',
-    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships],
+    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships, db.checkIns],
     async () => {
       const at = Date.now();
       const built = await buildOrder(draft, at);
       const itemProducts = await Promise.all(built.items.map((it) => db.products.get(it.productId)));
-      const hasPlan = itemProducts.some((p) => !!p?.plan);
-      if (hasPlan && !built.customerId) {
+      const needsMember = itemProducts.some((p) => !!p?.plan && !isDayPlan(p.plan));
+      if (needsMember && !built.customerId) {
         throw new Error('Gói tập cần chọn hội viên');
       }
 
@@ -189,30 +190,46 @@ export async function payOrder(
       };
 
       const createdMemberships: Membership[] = [];
-      if (hasPlan) {
+      const createdCheckIns: CheckIn[] = [];
+      if (order.customerId) {
         const today = dayKey(at);
-        const pool = await db.memberships.where('customerId').equals(order.customerId!).toArray();
+        const pool = await db.memberships.where('customerId').equals(order.customerId).toArray();
         for (let idx = 0; idx < order.items.length; idx++) {
           const it = order.items[idx];
           const plan = itemProducts[idx]?.plan;
           if (!plan) continue;
-          const hasSessions = plan.sessions !== undefined;
-          const startDay = renewalStart(pool, hasSessions, today);
-          const endDay = planEndDay(startDay, plan.months * it.qty);
+          const dayPlan = isDayPlan(plan);
+          const hasSessions = !dayPlan && plan.sessions !== undefined;
+          const startDay = renewalStart(pool, plan, today);
+          const endDay = dayPlan
+            ? dayPlanEndDay(startDay, plan.days! * it.qty)
+            : planEndDay(startDay, plan.months * it.qty);
           const membership: Membership = {
             ...stamp(at),
-            customerId: order.customerId!,
+            customerId: order.customerId,
             productId: it.productId,
             orderId: order.id,
             name: it.name,
             startDay,
             endDay,
+            ...(dayPlan ? { days: plan.days! * it.qty } : {}),
             ...(hasSessions ? { sessionsTotal: plan.sessions! * it.qty } : {}),
             sessionsUsed: 0,
             pausedDays: 0,
           };
           createdMemberships.push(membership);
           pool.push(membership);
+
+          if (dayPlan) {
+            createdCheckIns.push({
+              ...stamp(at),
+              customerId: order.customerId,
+              membershipId: membership.id,
+              usedSession: false,
+              dayKey: today,
+              at,
+            });
+          }
         }
       }
 
@@ -227,19 +244,31 @@ export async function payOrder(
           at,
         });
       }
+      if (order.customerId) {
+        const pickedLevel = order.items.map((it) => it.level?.trim()).find(Boolean);
+        if (pickedLevel) {
+          const customer = await db.customers.get(order.customerId);
+          if (customer && !customer.deletedAt && !customer.level) {
+            await db.customers.update(customer.id, { level: pickedLevel, updatedAt: at });
+          }
+        }
+      }
       if (createdMemberships.length > 0) {
         await db.memberships.bulkAdd(createdMemberships);
+      }
+      if (createdCheckIns.length > 0) {
+        await db.checkIns.bulkAdd(createdCheckIns);
       }
       return order;
     },
   );
 }
 
-/** Huỷ đơn. Đơn đã thanh toán thì hoàn lại kho, trừ lại nợ và huỷ gói hội viên (nếu có). */
+/** Huỷ đơn. Đơn đã thanh toán thì hoàn lại kho, trừ lại nợ, huỷ gói hội viên và xoá mềm lượt điểm danh gắn gói đó (nếu có). */
 export async function cancelOrder(orderId: string): Promise<void> {
   await db.transaction(
     'rw',
-    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships],
+    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships, db.checkIns],
     async () => {
       const order = await db.orders.get(orderId);
       if (!order || !canDo(order, 'cancel')) return;
@@ -264,6 +293,14 @@ export async function cancelOrder(orderId: string): Promise<void> {
         for (const m of memberships) {
           if (!m.cancelledAt) {
             await db.memberships.update(m.id, { cancelledAt: at, updatedAt: at });
+          }
+          // Chỉ vé ngày có lượt vào tạo kèm đơn; gói tháng/buổi giữ lịch sử tới tập.
+          if (m.days === undefined) continue;
+          const checkIns = await db.checkIns.where('membershipId').equals(m.id).toArray();
+          for (const ci of checkIns) {
+            if (!ci.deletedAt) {
+              await db.checkIns.update(ci.id, { deletedAt: at, updatedAt: at });
+            }
           }
         }
       }

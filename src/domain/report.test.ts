@@ -5,12 +5,13 @@ import {
   expenseCategoriesOf,
   type CashEntry,
   type Category,
+  type CheckIn,
   type DebtEntry,
   type Order,
   type OrderItem,
   type Product,
 } from '../db/schema';
-import { monthRange, monthReport, summarizeMonth } from './report';
+import { monthRange, monthReport, summarizeGymActivity, summarizeMonth } from './report';
 import { dayKey, stamp } from './util';
 
 function makeCategory(name: string, sortOrder = 0): Category {
@@ -278,5 +279,48 @@ describe('monthReport', () => {
     expect(expenseCategoriesOf({ businessType: 'gym', expenseCategories: undefined })).toContain('Sửa máy tập');
     expect(expenseCategoriesOf({ ...base, expenseCategories: ['Tiền điện', 'Khác'] })).toEqual(['Tiền điện', 'Khác']);
     expect(() => monthRange('2026-13')).toThrow();
+  });
+});
+
+describe('summarizeGymActivity', () => {
+  it('đếm đúng lượt tập và vé ngày bán được, bỏ qua bản ghi đã xóa mềm / đơn huỷ / ngoài khoảng', () => {
+    const dayPass = makeProduct({ name: 'Vé tập 1 ngày', price: 30_000, cost: 0, plan: { months: 0, days: 1 } });
+    const monthPlan = makeProduct({ name: 'Gói 1 tháng', price: 300_000, cost: 0, plan: { months: 1 } });
+
+    const from = new Date(2026, 10, 19, 0, 0, 0, 0).getTime();
+    const to = new Date(2026, 10, 19, 23, 59, 59, 999).getTime();
+    const mid = new Date(2026, 10, 19, 10, 0, 0, 0).getTime();
+
+    const checkIns: CheckIn[] = [
+      { ...stamp(mid), customerId: 'c1', usedSession: false, dayKey: '2026-11-19', at: mid },
+      { ...stamp(mid + 10), customerId: 'c2', usedSession: true, dayKey: '2026-11-19', at: mid + 10 },
+      { ...stamp(mid + 20), customerId: 'c3', usedSession: false, dayKey: '2026-11-19', at: mid + 20, deletedAt: mid + 30 },
+      { ...stamp(from - 1), customerId: 'c4', usedSession: false, dayKey: '2026-11-18', at: from - 1 },
+    ];
+
+    const orders: Order[] = [
+      makeOrder({
+        paidAt: mid,
+        items: [line(dayPass, 2), line(monthPlan, 1)],
+        subtotal: 360_000,
+        total: 360_000,
+      }),
+      makeOrder({
+        paidAt: mid + 50,
+        status: 'cancelled',
+        items: [line(dayPass, 1)],
+        subtotal: 30_000,
+        total: 30_000,
+      }),
+      makeOrder({
+        paidAt: from - 1,
+        items: [line(dayPass, 3)],
+        subtotal: 90_000,
+        total: 90_000,
+      }),
+    ];
+
+    const r = summarizeGymActivity({ checkIns, orders, products: [dayPass, monthPlan], from, to });
+    expect(r).toEqual({ checkInCount: 2, dayPassQty: 2, dayPassRevenue: 60_000 });
   });
 });

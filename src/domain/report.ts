@@ -2,11 +2,13 @@ import {
   db,
   type CashEntry,
   type Category,
+  type CheckIn,
   type DebtEntry,
   type Order,
   type PaymentMethod,
   type Product,
 } from '../db/schema';
+import { isDayPlan } from './membership';
 import { lineTotal } from './order';
 
 export interface Summary {
@@ -125,7 +127,9 @@ export function monthRange(month: string): { from: number; to: number; label: st
 }
 
 /** Phân bổ tiền đơn (sau giảm giá) về từng dòng món để tổng doanh thu theo nhóm khớp tổng doanh thu. */
-function allocateOrderItemRevenues(order: Order): number[] {
+function allocateOrderItemRevenues(
+  order: Pick<Order, 'items' | 'subtotal' | 'discount' | 'total'>,
+): number[] {
   if (order.items.length === 0) return [];
   const lineTotals = order.items.map((it) => lineTotal(it));
   if (order.discount <= 0 || order.subtotal <= 0) return lineTotals;
@@ -249,4 +253,43 @@ export async function monthReport(month: string): Promise<MonthReport> {
     db.cashEntries.where('at').between(from, to, true, true).toArray(),
   ]);
   return summarizeMonth(month, { orders, products, categories, debtEntries, cashEntries });
+}
+
+export interface GymActivityReport {
+  checkInCount: number;
+  dayPassQty: number;
+  dayPassRevenue: number;
+}
+
+/** Tổng hợp lượt tập và vé ngày bán được trong khoảng [from, to] (hàm thuần không đọc DB). */
+export function summarizeGymActivity(input: {
+  checkIns: Pick<CheckIn, 'deletedAt' | 'at'>[];
+  orders: Pick<Order, 'deletedAt' | 'status' | 'paidAt' | 'items' | 'subtotal' | 'discount' | 'total'>[];
+  products: Pick<Product, 'id' | 'plan'>[];
+  from: number;
+  to: number;
+}): GymActivityReport {
+  let checkInCount = 0;
+  for (const ci of input.checkIns) {
+    if (ci.deletedAt) continue;
+    if (ci.at >= input.from && ci.at <= input.to) checkInCount++;
+  }
+
+  const dayPassIds = new Set(input.products.filter((p) => p.plan && isDayPlan(p.plan)).map((p) => p.id));
+
+  let dayPassQty = 0;
+  let dayPassRevenue = 0;
+  for (const o of input.orders) {
+    if (o.deletedAt || o.status !== 'paid') continue;
+    if (o.paidAt === undefined || o.paidAt < input.from || o.paidAt > input.to) continue;
+    const itemRevs = allocateOrderItemRevenues(o);
+    for (let i = 0; i < o.items.length; i++) {
+      const it = o.items[i];
+      if (!dayPassIds.has(it.productId)) continue;
+      dayPassQty += it.qty;
+      dayPassRevenue += itemRevs[i];
+    }
+  }
+
+  return { checkInCount, dayPassQty, dayPassRevenue };
 }

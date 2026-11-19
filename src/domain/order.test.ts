@@ -336,6 +336,21 @@ describe('đơn hàng gói tập', () => {
     expect((await db.customers.get(c.id))!.debt).toBe(0);
   });
 
+  it('huỷ đơn gói tháng giữ nguyên lịch sử tới tập bằng gói đó', async () => {
+    const c = await addCustomer();
+    const plan = await addProduct({ name: 'Gói 1 tháng', price: 300_000, plan: { months: 1 } });
+    const o = await payOrder(
+      { items: [lineOf(plan, 1)], discount: 0, customerId: c.id, customerName: c.name },
+      { method: 'cash', cashReceived: 300_000 },
+    );
+    const m = (await db.memberships.where('orderId').equals(o.id).first())!;
+    await db.checkIns.add({ ...stamp(1), customerId: c.id, membershipId: m.id, usedSession: false, dayKey: '2026-11-19', at: 1 });
+    await cancelOrder(o.id);
+    const cis = await db.checkIns.toArray();
+    expect(cis).toHaveLength(1);
+    expect(cis[0].deletedAt).toBeUndefined();
+  });
+
   it('lưu đơn chờ không tạo membership; chỉ tạo khi thanh toán', async () => {
     const c = await addCustomer();
     const plan = await addProduct({ name: 'Gói 1 tháng', plan: { months: 1 } });
@@ -354,5 +369,106 @@ describe('đơn hàng gói tập', () => {
       { method: 'cash' },
     );
     expect(await db.memberships.count()).toBe(1);
+  });
+
+  it('vé ngày không chọn hội viên tạo đơn bình thường, không tạo membership/checkIn', async () => {
+    const dayTicket = await addProduct({
+      name: 'Vé tập 1 ngày',
+      price: 30_000,
+      unit: 'vé',
+      plan: { months: 0, days: 1 },
+    });
+
+    const o = await payOrder({ items: [lineOf(dayTicket, 1)], discount: 0 }, { method: 'cash' });
+    expect(o.status).toBe('paid');
+    expect(o.total).toBe(30_000);
+    expect(await db.memberships.count()).toBe(0);
+    expect(await db.checkIns.count()).toBe(0);
+  });
+
+  it('vé ngày có hội viên tạo membership + checkIn cùng transaction; huỷ đơn thì huỷ gói và xoá mềm checkIn', async () => {
+    const c = await addCustomer();
+    const dayTicket = await addProduct({
+      name: 'Vé tập 1 ngày',
+      price: 30_000,
+      unit: 'vé',
+      plan: { months: 0, days: 1 },
+    });
+
+    const o = await payOrder(
+      {
+        items: [lineOf(dayTicket, 1, { name: 'Vé tập 1 ngày · Sinh viên', price: 25_000, level: 'Sinh viên' })],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'cash' },
+    );
+    const today = dayKey(o.paidAt!);
+    const ms = await db.memberships.where('orderId').equals(o.id).toArray();
+    expect(ms).toHaveLength(1);
+    expect(ms[0]).toMatchObject({
+      customerId: c.id,
+      startDay: today,
+      endDay: today,
+      days: 1,
+      sessionsUsed: 0,
+    });
+
+    const cis = await db.checkIns.where('membershipId').equals(ms[0].id).toArray();
+    expect(cis).toHaveLength(1);
+    expect(cis[0]).toMatchObject({
+      customerId: c.id,
+      membershipId: ms[0].id,
+      usedSession: false,
+      dayKey: today,
+    });
+
+    await cancelOrder(o.id);
+    const msAfter = await db.memberships.get(ms[0].id);
+    const ciAfter = await db.checkIns.get(cis[0].id);
+    expect(typeof msAfter?.cancelledAt).toBe('number');
+    expect(typeof ciAfter?.deletedAt).toBe('number');
+  });
+
+  it('ghi cấp cho hội viên chưa có cấp khi mua gói có cấp, không ghi đè khi đã có cấp', async () => {
+    const plan = await addProduct({
+      name: 'Gói 1 tháng',
+      price: 300_000,
+      plan: { months: 1, levelPrices: { Thường: 300_000, 'Sinh viên': 255_000, VIP: 390_000 } },
+    });
+
+    const noLevel: Customer = { ...stamp(), name: 'Chị Hoa', phone: '0900000002', note: '', debt: 0 };
+    const hasLevel: Customer = {
+      ...stamp(),
+      name: 'Anh Hùng',
+      phone: '0900000003',
+      note: '',
+      debt: 0,
+      level: 'Thường',
+    };
+    await db.customers.bulkAdd([noLevel, hasLevel]);
+
+    await payOrder(
+      {
+        items: [lineOf(plan, 1, { name: 'Gói 1 tháng · VIP', price: 390_000, level: 'VIP' })],
+        discount: 0,
+        customerId: noLevel.id,
+        customerName: noLevel.name,
+      },
+      { method: 'cash' },
+    );
+    expect((await db.customers.get(noLevel.id))!.level).toBe('VIP');
+
+    await payOrder(
+      {
+        items: [lineOf(plan, 1, { name: 'Gói 1 tháng · Sinh viên', price: 255_000, level: 'Sinh viên' })],
+        discount: 0,
+        customerId: hasLevel.id,
+        customerName: hasLevel.name,
+      },
+      { method: 'cash' },
+    );
+    expect((await db.customers.get(hasLevel.id))!.level).toBe('Thường');
   });
 });

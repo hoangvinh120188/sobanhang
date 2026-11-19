@@ -30,7 +30,9 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
     image: product?.image ?? '',
     modifierGroupIds: product?.modifierGroupIds ?? [],
     isPlan: !!product?.plan,
-    planMonths: String(product?.plan?.months ?? 1),
+    planUnit: (product?.plan?.days ? 'days' : 'months') as 'months' | 'days',
+    planDays: String(product?.plan?.days ?? 1),
+    planMonths: String(product?.plan?.months || 1),
     planSessions: product?.plan?.sessions !== undefined ? String(product.plan.sessions) : '',
     levelPrices: { ...(product?.plan?.levelPrices ?? {}) } as Record<string, number>,
   });
@@ -54,12 +56,17 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
     if (!f.name.trim()) return toast('Chưa nhập tên', 'error');
     let plan: ProductPlan | undefined;
     if (f.isPlan) {
-      const months = parseInt(f.planMonths.trim(), 10);
-      if (!Number.isFinite(months) || months < 1) {
+      const byDays = f.planUnit === 'days';
+      const months = byDays ? 0 : parseInt(f.planMonths.trim(), 10);
+      if (!byDays && (!Number.isFinite(months) || months < 1)) {
         return toast('Số tháng phải từ 1 trở lên', 'error');
       }
+      const days = byDays ? parseInt(f.planDays.trim(), 10) : undefined;
+      if (byDays && (!Number.isFinite(days) || days! < 1)) {
+        return toast('Số ngày phải từ 1 trở lên', 'error');
+      }
       let sessions: number | undefined;
-      if (f.planSessions.trim() !== '') {
+      if (!byDays && f.planSessions.trim() !== '') {
         sessions = parseInt(f.planSessions.trim(), 10);
         if (!Number.isFinite(sessions) || sessions < 1) {
           return toast('Số buổi phải từ 1 trở lên hoặc để trống', 'error');
@@ -72,6 +79,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
       }
       plan = {
         months,
+        ...(days !== undefined ? { days } : {}),
         ...(sessions !== undefined ? { sessions } : {}),
         ...(Object.keys(cleanLevelPrices).length > 0 ? { levelPrices: cleanLevelPrices } : {}),
       };
@@ -199,6 +207,29 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
               <Toggle checked={f.isPlan} onChange={togglePlan} label="Đây là gói tập" />
               {f.isPlan && (
                 <div className="flex flex-col gap-3 pb-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['months', 'days'] as const).map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        className={`min-h-11 rounded-xl border text-sm font-medium ${f.planUnit === u ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-700'}`}
+                        onClick={() => set('planUnit', u)}
+                      >
+                        {u === 'months' ? 'Tính theo tháng' : 'Tính theo ngày'}
+                      </button>
+                    ))}
+                  </div>
+                  {f.planUnit === 'days' ? (
+                    <Field label="Số ngày" hint="Vé ngày = 1, vé tuần = 7">
+                      <input
+                        className="input text-right tabular-nums"
+                        inputMode="numeric"
+                        value={f.planDays}
+                        onChange={(e) => set('planDays', e.target.value.replace(/\D/g, ''))}
+                        placeholder="1"
+                      />
+                    </Field>
+                  ) : (
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Số tháng">
                       <input
@@ -219,6 +250,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
                       />
                     </Field>
                   </div>
+                  )}
                   {memberLevels.length > 0 && (
                     <div>
                       <span className="label">Giá theo cấp độ (để trống = giá chung)</span>

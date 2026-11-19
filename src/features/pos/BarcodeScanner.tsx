@@ -5,7 +5,11 @@ import { Modal } from '../../ui/Modal';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const Detector = (globalThis as any).BarcodeDetector;
 
-export const scannerSupported = () => typeof Detector === 'function' && !!navigator.mediaDevices?.getUserMedia;
+export const scannerSupported = () =>
+  typeof Detector === 'function' && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+
+export const qrScannerSupported = () =>
+  typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
 /** Quét mã vạch bằng camera sau. Gọi onDetect một lần rồi đóng. */
 export function BarcodeScanner({
@@ -39,24 +43,47 @@ export function BarcodeScanner({
         const video = videoRef.current!;
         video.srcObject = stream;
         await video.play();
-        let detector: InstanceType<typeof Detector>;
-        try {
-          detector = formatsKey ? new Detector({ formats: formatsKey.split(',') }) : new Detector();
-        } catch {
-          detector = new Detector();
-        }
-        timer = setInterval(async () => {
-          if (done || video.readyState < 2) return;
+        if (typeof Detector === 'function') {
+          let detector: InstanceType<typeof Detector>;
           try {
-            const codes = await detector.detect(video);
-            if (codes.length && !done) {
-              done = true;
-              onDetectRef.current(String(codes[0].rawValue));
-            }
+            detector = formatsKey ? new Detector({ formats: formatsKey.split(',') }) : new Detector();
           } catch {
-            // khung hình lỗi thì thử khung sau
+            detector = new Detector();
           }
-        }, 250);
+          timer = setInterval(async () => {
+            if (done || video.readyState < 2) return;
+            try {
+              const codes = await detector.detect(video);
+              if (codes.length && !done) {
+                done = true;
+                onDetectRef.current(String(codes[0].rawValue));
+              }
+            } catch {
+              // khung hình lỗi thì thử khung sau
+            }
+          }, 250);
+        } else if (formatsKey === 'qr_code') {
+          const { default: jsQR } = await import('jsqr');
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          timer = setInterval(() => {
+            if (done || video.readyState < 2 || !ctx || !video.videoWidth || !video.videoHeight) return;
+            const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+            const w = Math.max(1, Math.round(video.videoWidth * scale));
+            const h = Math.max(1, Math.round(video.videoHeight * scale));
+            canvas.width = w;
+            canvas.height = h;
+            ctx.drawImage(video, 0, 0, w, h);
+            const img = ctx.getImageData(0, 0, w, h);
+            const decoded = jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+            if (decoded?.data && !done) {
+              done = true;
+              onDetectRef.current(decoded.data);
+            }
+          }, 250);
+        } else {
+          setError('Trình duyệt này chưa hỗ trợ quét mã vạch bằng camera.');
+        }
       } catch {
         setError('Không mở được camera. Hãy cho phép ứng dụng dùng camera.');
       }

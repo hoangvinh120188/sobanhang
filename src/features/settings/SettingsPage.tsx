@@ -351,6 +351,18 @@ export function SettingsPage() {
         </section>
 
         {s.businessType === 'gym' && (
+          <section className="card p-4">
+            <h2 className="mb-1 font-medium text-stone-900">Điểm danh</h2>
+            <Toggle
+              label="Điểm danh khi hội viên tới"
+              hint="Tắt: gói tháng tự hết theo ngày, không cần điểm danh. Gói buổi vẫn cần điểm danh để trừ buổi."
+              checked={!!s.gymCheckIn}
+              onChange={(v) => saveSettings({ gymCheckIn: v })}
+            />
+          </section>
+        )}
+
+        {s.businessType === 'gym' && (
           <section className="card flex flex-col gap-3 p-4">
             <h2 className="font-medium text-stone-900">Cấp độ học viên</h2>
             <p className="text-sm text-stone-500">

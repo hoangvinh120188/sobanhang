@@ -14,6 +14,7 @@ import { SettingsContext } from './db/hooks';
 import { db, type Settings } from './db/schema';
 import { backfillSampleImages } from './db/seed';
 import { CustomersPage } from './features/customers/CustomersPage';
+import { FrontDeskPage } from './features/frontdesk/FrontDeskPage';
 import { InventoryPage } from './features/inventory/InventoryPage';
 import { KitchenJoinPage } from './features/kitchen/KitchenJoinPage';
 import { KitchenPage } from './features/kitchen/KitchenPage';
@@ -128,6 +129,10 @@ function AuthenticatedApp({ settings, publicRoutes }: { settings: Settings; publ
         <Route path="dang-nhap" element={<Navigate to="/" replace />} />
         <Route element={<Shell />}>
           <Route index element={<PosPage />} />
+          <Route
+            path="le-tan"
+            element={settings.businessType === 'gym' ? <FrontDeskPage /> : <Navigate to="/" replace />}
+          />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="products" element={guard(<ProductsPage />)} />
           <Route path="reports" element={guard(<ReportsPage />)} />

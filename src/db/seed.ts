@@ -31,6 +31,16 @@ const GYM_PLANS: GymPlanSpec[] = [
   ['Gói 12 buổi trong 2 tháng', 250_000, 2, 12],
 ];
 
+const GYM_DAY_PASS: { name: string; price: number; plan: ProductPlan } = {
+  name: 'Vé tập 1 ngày',
+  price: 30_000,
+  plan: {
+    months: 0,
+    days: 1,
+    levelPrices: { Thường: 30_000, 'Sinh viên': 25_000, VIP: 40_000 },
+  },
+};
+
 type SeedProduct = [name: string, price: number, cost: number, unit?: string, stock?: number];
 
 const GYM_DRINKS: SeedProduct[] = [
@@ -201,6 +211,21 @@ export async function seedSampleData(type: BusinessType): Promise<void> {
         modifierGroupIds: [],
         plan,
       });
+    });
+
+    products.push({
+      ...stamp(),
+      name: GYM_DAY_PASS.name,
+      categoryId: planCat.id,
+      price: GYM_DAY_PASS.price,
+      cost: 0,
+      unit: 'vé',
+      trackStock: false,
+      stock: 0,
+      lowStock: 0,
+      sortOrder: GYM_PLANS.length,
+      modifierGroupIds: [],
+      plan: { ...GYM_DAY_PASS.plan, levelPrices: { ...GYM_DAY_PASS.plan.levelPrices } },
     });
 
     GYM_DRINKS.forEach(([name, price, cost, unit, stock], pi) => {

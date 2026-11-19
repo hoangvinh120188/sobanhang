@@ -6,8 +6,10 @@ import { db, type Membership } from '../../db/schema';
 import { collectDebt } from '../../domain/debt';
 import {
   daysLeft,
+  diffDays,
   fmtShortDay,
   memberSummary,
+  nextPaymentDay,
   sessionsLeft,
   type MemberSummaryStatus,
 } from '../../domain/membership';
@@ -88,7 +90,13 @@ function GymMembersPage() {
       const rankDiff = SORT_RANK[a.summary.status] - SORT_RANK[b.summary.status];
       if (rankDiff !== 0) return rankDiff;
       if (a.summary.status === 'expiring' && a.summary.current && b.summary.current) {
-        const dDiff = daysLeft(a.summary.current, today) - daysLeft(b.summary.current, today);
+        const aDays = a.summary.endDay
+          ? Math.max(0, diffDays(today, a.summary.endDay) + 1)
+          : daysLeft(a.summary.current, today);
+        const bDays = b.summary.endDay
+          ? Math.max(0, diffDays(today, b.summary.endDay) + 1)
+          : daysLeft(b.summary.current, today);
+        const dDiff = aDays - bDays;
         if (dDiff !== 0) return dDiff;
       }
       return a.customer.name.localeCompare(b.customer.name, 'vi');
@@ -130,11 +138,16 @@ function GymMembersPage() {
           let detailText = '';
           if (cur) {
             const leftS = sessionsLeft(cur);
+            const nextPay = nextPaymentDay(summary);
             if (leftS !== undefined) {
               detailText =
                 summary.status === 'expired' && cur.endDay < today && leftS > 0
-                  ? `đến ${fmtShortDay(cur.endDay)}`
+                  ? `hết ${fmtShortDay(cur.endDay)}`
                   : `còn ${leftS} buổi`;
+            } else if (nextPay) {
+              detailText = `Đóng tiếp ${fmtShortDay(nextPay)}`;
+            } else if (cur.days !== undefined) {
+              detailText = cur.endDay === today ? 'Vé ngày' : `đến ${fmtShortDay(cur.endDay)}`;
             } else {
               detailText = `đến ${fmtShortDay(summary.endDay ?? cur.endDay)}`;
             }

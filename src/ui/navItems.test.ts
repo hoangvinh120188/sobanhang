@@ -16,4 +16,11 @@ describe('navItems', () => {
     expect(items.map((i) => i.to)).toEqual(['/', '/orders', '/customers', '/more']);
     expect(items[2]).toEqual({ to: '/customers', label: 'Sổ nợ', icon: 'users' });
   });
+
+  it('phòng gym → nút đầu tiên là Lễ tân (/le-tan) và vẫn giữ Bán hàng, Đơn hàng, Hội viên, Thêm', () => {
+    const items = navItems(MODULE_PRESETS.gym, 'gym');
+    expect(items.map((i) => i.to)).toEqual(['/le-tan', '/', '/orders', '/customers', '/more']);
+    expect(items[0]).toEqual({ to: '/le-tan', label: 'Lễ tân', icon: 'check' });
+    expect(items[3]).toEqual({ to: '/customers', label: 'Hội viên', icon: 'users' });
+  });
 });

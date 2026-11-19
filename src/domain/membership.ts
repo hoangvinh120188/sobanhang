@@ -1,4 +1,4 @@
-import { db, type Membership, type Product } from '../db/schema';
+import { db, type Membership, type Product, type ProductPlan } from '../db/schema';
 import { dayKey } from './util';
 
 export type MembershipStatus = 'cancelled' | 'paused' | 'upcoming' | 'expired' | 'expiring' | 'active';
@@ -57,27 +57,44 @@ export function addMonths(day: string, n: number): string {
   return formatDay(targetYear, targetMonth, Math.min(d, maxDay));
 }
 
+export function isDayPlan(plan: Pick<ProductPlan, 'days'>): boolean {
+  return plan.days !== undefined && plan.days > 0;
+}
+
 /** Ngày hết hạn của gói tháng = addMonths(startDay, months) lùi 1 ngày. */
 export function planEndDay(startDay: string, months: number): string {
   return addDays(addMonths(startDay, months), -1);
 }
 
+/** Ngày hết hạn của gói theo ngày = startDay + days - 1. */
+export function dayPlanEndDay(startDay: string, days: number): string {
+  return addDays(startDay, Math.max(1, days) - 1);
+}
+
+/** Ngày hết hạn của một ProductPlan theo số lượng qty. */
+export function calcPlanEndDay(startDay: string, plan: Pick<ProductPlan, 'months' | 'days'>, qty = 1): string {
+  if (isDayPlan(plan)) return dayPlanEndDay(startDay, plan.days! * qty);
+  return planEndDay(startDay, plan.months * qty);
+}
+
 /**
  * Ngày bắt đầu khi bán gói mới cho hội viên:
- * - Gói theo buổi luôn bắt đầu từ today.
+ * - Gói theo buổi và gói theo ngày luôn bắt đầu từ today.
  * - Gói theo tháng nối tiếp ngày sau endDay lớn nhất trong các gói theo tháng chưa huỷ còn endDay >= today;
  *   nếu không có thì bắt đầu từ today.
  */
 export function renewalStart(
   memberships: readonly Membership[],
-  newPlanHasSessions: boolean,
+  newPlan: boolean | Pick<ProductPlan, 'sessions' | 'days'>,
   today: string,
 ): string {
-  if (newPlanHasSessions) return today;
+  const startsToday =
+    typeof newPlan === 'boolean' ? newPlan : newPlan.sessions !== undefined || isDayPlan(newPlan);
+  if (startsToday) return today;
   let maxEndDay: string | null = null;
   for (const m of memberships) {
     if (m.deletedAt || m.cancelledAt) continue;
-    if (m.sessionsTotal !== undefined) continue;
+    if (m.sessionsTotal !== undefined || m.days !== undefined) continue;
     if (m.endDay < today) continue;
     if (maxEndDay === null || m.endDay > maxEndDay) maxEndDay = m.endDay;
   }
@@ -103,7 +120,7 @@ export function daysLeft(
 }
 
 export function membershipStatus(
-  m: Pick<Membership, 'startDay' | 'endDay' | 'sessionsTotal' | 'sessionsUsed' | 'pausedFrom' | 'cancelledAt'> & {
+  m: Pick<Membership, 'startDay' | 'endDay' | 'days' | 'sessionsTotal' | 'sessionsUsed' | 'pausedFrom' | 'cancelledAt'> & {
     deletedAt?: number;
   },
   today: string,
@@ -112,6 +129,7 @@ export function membershipStatus(
   if (m.pausedFrom) return 'paused';
   if (m.startDay > today) return 'upcoming';
   if (m.endDay < today || (m.sessionsTotal !== undefined && m.sessionsUsed >= m.sessionsTotal)) return 'expired';
+  if (m.days !== undefined && m.days <= EXPIRING_DAYS) return 'active';
   const leftDays = daysLeft(m, today);
   const leftSessions = sessionsLeft(m);
   if (leftDays <= EXPIRING_DAYS || (leftSessions !== undefined && leftSessions <= EXPIRING_SESSIONS)) {
@@ -161,9 +179,20 @@ export function memberSummary(memberships: readonly Membership[], today: string)
   if (!best) return { status: 'none' };
 
   // Gói tháng đang dùng mà đã gia hạn trước (gói sau nối liền): tính hạn tới cuối chuỗi, không báo "sắp hết".
-  if ((bestStatus === 'active' || bestStatus === 'expiring') && best.sessionsTotal === undefined) {
+  if (
+    (bestStatus === 'active' || bestStatus === 'expiring' || bestStatus === 'upcoming') &&
+    best.sessionsTotal === undefined &&
+    best.days === undefined
+  ) {
     const later = memberships
-      .filter((m) => !m.deletedAt && !m.cancelledAt && m.sessionsTotal === undefined && m.startDay > best!.startDay)
+      .filter(
+        (m) =>
+          !m.deletedAt &&
+          !m.cancelledAt &&
+          m.sessionsTotal === undefined &&
+          m.days === undefined &&
+          m.startDay > best!.startDay,
+      )
       .sort((a, b) => (a.startDay < b.startDay ? -1 : a.startDay > b.startDay ? 1 : 0));
     let chainEnd = best.endDay;
     for (const m of later) {
@@ -171,6 +200,9 @@ export function memberSummary(memberships: readonly Membership[], today: string)
       if (m.endDay > chainEnd) chainEnd = m.endDay;
     }
     if (chainEnd !== best.endDay) {
+      if (bestStatus === 'upcoming') {
+        return { status: 'upcoming', current: best, endDay: chainEnd };
+      }
       const left = diffDays(today, chainEnd) + 1;
       return { status: left <= EXPIRING_DAYS ? 'expiring' : 'active', current: best, endDay: chainEnd };
     }
@@ -178,8 +210,17 @@ export function memberSummary(memberships: readonly Membership[], today: string)
   return { status: bestStatus, current: best };
 }
 
+/** Ngày đóng tiền tiếp theo cho gói tháng đang dùng (ngày sau hạn cuối chuỗi gói tháng liền nhau). */
+export function nextPaymentDay(summary: MemberSummary): string | undefined {
+  if (!summary.current) return undefined;
+  if (summary.status === 'none' || summary.status === 'paused' || summary.status === 'expired') return undefined;
+  if (summary.current.sessionsTotal !== undefined || summary.current.days !== undefined) return undefined;
+  return addDays(summary.endDay ?? summary.current.endDay, 1);
+}
+
 /** Tính bản ghi mới khi bảo lưu (chỉ cho phép khi đang active hoặc expiring). */
 export function applyPause(m: Membership, today: string, at: number): Membership {
+  if (m.days !== undefined) throw new Error('Vé ngày không bảo lưu được');
   const st = membershipStatus(m, today);
   if (st !== 'active' && st !== 'expiring') {
     throw new Error('Chỉ bảo lưu được gói đang hoạt động');
@@ -228,7 +269,7 @@ export async function resumeMembership(id: string, today = dayKey(Date.now())): 
     if (gap > 0) {
       const others = await db.memberships.where('customerId').equals(m.customerId).toArray();
       for (const o of others) {
-        if (o.id === m.id || o.deletedAt || o.cancelledAt || o.sessionsTotal !== undefined) continue;
+        if (o.id === m.id || o.deletedAt || o.cancelledAt || o.sessionsTotal !== undefined || o.days !== undefined) continue;
         if (o.startDay <= m.endDay) continue;
         await db.memberships.update(o.id, {
           startDay: addDays(o.startDay, gap),

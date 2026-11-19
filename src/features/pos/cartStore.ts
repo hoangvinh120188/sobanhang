@@ -26,7 +26,7 @@ interface CartState extends CartData {
     modifiers?: OrderItem['modifiers'],
     qty?: number,
     note?: string,
-    override?: { name?: string; price?: number },
+    override?: { name?: string; price?: number; level?: string },
   ) => void;
   setQty: (itemId: string, qty: number) => void;
   setItemNote: (itemId: string, note: string) => void;
@@ -111,6 +111,7 @@ function isValidOrderItem(item: unknown): item is OrderItem {
     Array.isArray(x.modifiers) &&
     x.modifiers.every(isValidModifier) &&
     isOptStr(x.note) &&
+    isOptStr(x.level) &&
     (x.sentQty === undefined || (typeof x.sentQty === 'number' && Number.isFinite(x.sentQty)))
   );
 }
@@ -163,6 +164,7 @@ export const useCart = create<CartState>()(
             qty,
             modifiers,
             note,
+            ...(override?.level ? { level: override.level } : {}),
           }),
           dirty: true,
         })),

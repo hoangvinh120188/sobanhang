@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { stripDiacritics } from '../domain/util';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type BusinessType = 'cart' | 'cafe' | 'retail' | 'gym';
 
@@ -44,6 +44,8 @@ export interface Settings {
   quickNotes?: string[];
   /** Tên các cấp độ học viên (phòng gym). Không có / rỗng = không chia cấp */
   memberLevels?: string[];
+  /** Phòng gym có bật điểm danh khi hội viên tới hay không. Không có = tắt */
+  gymCheckIn?: boolean;
   /** Danh sách loại chi. Không có = mặc định theo loại hình */
   expenseCategories?: string[];
 }
@@ -65,6 +67,8 @@ export interface Category extends Base {
 
 export interface ProductPlan {
   months: number;
+  /** Gói tính theo ngày (vé ngày = 1, months = 0). Có days thì bỏ qua months. */
+  days?: number;
   sessions?: number;
   levelPrices?: Record<string, number>;
 }
@@ -120,6 +124,8 @@ export interface OrderItem {
   note?: string;
   /** Số lượng đã báo bếp. Không có = 0 */
   sentQty?: number;
+  /** Cấp độ đã chọn khi bán gói tập */
+  level?: string;
 }
 
 export type OrderStatus = 'open' | 'paid' | 'cancelled';
@@ -170,6 +176,8 @@ export interface Membership extends Base {
   /** Ngày bắt đầu và ngày cuối cùng còn tập được (tính cả ngày này), YYYY-MM-DD */
   startDay: string;
   endDay: string;
+  /** Có = gói theo ngày (vé ngày). Không nối tiếp với gói tháng. */
+  days?: number;
   /** Có = gói theo buổi */
   sessionsTotal?: number;
   sessionsUsed: number;
@@ -177,6 +185,16 @@ export interface Membership extends Base {
   pausedFrom?: string;
   pausedDays: number;
   cancelledAt?: number;
+}
+
+export interface CheckIn extends Base {
+  customerId: string;
+  /** Gói dùng cho lượt này; không có = vào không theo gói (cho vào dù hết hạn) */
+  membershipId?: string;
+  /** Lượt này có trừ 1 buổi của gói buổi không */
+  usedSession: boolean;
+  dayKey: string;
+  at: number;
 }
 
 export interface DebtEntry extends Base {
@@ -264,11 +282,12 @@ export class ShopDB extends Dexie {
   cashEntries!: EntityTable<CashEntry, 'id'>;
   shifts!: EntityTable<Shift, 'id'>;
   memberships!: EntityTable<Membership, 'id'>;
+  checkIns!: EntityTable<CheckIn, 'id'>;
 
   constructor(name = 'quanly-shop') {
     super(name);
     // Các trường không bắt buộc thêm sau (area, sentQty, mergedInto, autoPrint, kitchenTicket, kitchenScreen,
-    // callNumber, serving, servedAt, Category.quickNotes, memberLevels, plan, level, birthday,
+    // callNumber, serving, servedAt, Category.quickNotes, memberLevels, gymCheckIn, plan, days, OrderItem.level, level, birthday,
     // expenseCategories, CashEntry.category, CashEntry.paidFrom, Shift.staffName) không nằm trong index nên không cần version mới; bản ghi cũ thiếu trường là hợp lệ.
     this.version(1).stores({
       settings: 'id',
@@ -288,6 +307,9 @@ export class ShopDB extends Dexie {
     });
     this.version(3).stores({
       memberships: 'id, customerId, orderId, endDay',
+    });
+    this.version(4).stores({
+      checkIns: 'id, customerId, membershipId, dayKey, at',
     });
   }
 }
@@ -309,6 +331,7 @@ export const TABLE_NAMES = [
   'cashEntries',
   'shifts',
   'memberships',
+  'checkIns',
 ] as const;
 
 export const MODULE_PRESETS: Record<BusinessType, Modules> = {

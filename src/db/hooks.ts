@@ -57,6 +57,23 @@ export function useCustomerMemberships(customerId: string | undefined) {
   );
 }
 
+export function useDayCheckIns(day: string) {
+  return useLiveQuery(
+    async () => alive(await db.checkIns.where('dayKey').equals(day).toArray()).sort((a, b) => b.at - a.at),
+    [day],
+  );
+}
+
+export function useCustomerCheckIns(customerId: string | undefined) {
+  return useLiveQuery(
+    async () =>
+      customerId
+        ? alive(await db.checkIns.where('customerId').equals(customerId).toArray()).sort((a, b) => b.at - a.at)
+        : [],
+    [customerId],
+  );
+}
+
 export async function addMemberLevel(rawName: string): Promise<void> {
   const name = rawName.trim();
   if (!name) throw new Error('Chưa nhập tên cấp độ');

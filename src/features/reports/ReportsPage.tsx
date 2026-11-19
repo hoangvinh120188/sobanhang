@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useSettings } from '../../db/hooks';
 import { db } from '../../db/schema';
 import { fmt, vnd } from '../../domain/money';
-import { monthKeyOf, monthRange, monthReport, summarize, type MonthReport } from '../../domain/report';
+import { monthKeyOf, monthRange, monthReport, summarize, summarizeGymActivity, type MonthReport } from '../../domain/report';
 import { dayKey, endOfDay, startOfDay } from '../../domain/util';
 import { renderMonthReport } from '../../printing/reportImage';
 import { Icon } from '../../ui/Icon';
@@ -75,25 +75,33 @@ export function ReportsPage() {
   const monthKey = useMemo(() => (isMonth ? monthKeyFor(rangeId) : ''), [isMonth, rangeId]);
   const [from, to] = useMemo(() => rangeOf(rangeId), [rangeId]);
 
+  const isGym = settings.businessType === 'gym';
+
   const data = useLiveQuery(async () => {
     if (isMonth) {
       const { from: mFrom, to: mTo } = monthRange(monthKey);
-      const [mr, purchases] = await Promise.all([
+      const [mr, purchases, checkIns, products, orders] = await Promise.all([
         monthReport(monthKey),
         db.purchases.where('at').between(mFrom, mTo, true, true).toArray(),
+        isGym ? db.checkIns.where('at').between(mFrom, mTo, true, true).toArray() : Promise.resolve([]),
+        isGym ? db.products.toArray() : Promise.resolve([]),
+        isGym ? db.orders.where('paidAt').between(mFrom, mTo, true, true).toArray() : Promise.resolve([]),
       ]);
       return {
         kind: 'month' as const,
         month: mr,
         purchased: purchases.reduce((s, p) => s + p.total, 0),
+        gym: isGym ? summarizeGymActivity({ checkIns, orders, products, from: mFrom, to: mTo }) : null,
       };
     }
 
-    const [orders, cash, purchases, debts] = await Promise.all([
+    const [orders, cash, purchases, debts, checkIns, products] = await Promise.all([
       db.orders.where('paidAt').between(from, to, true, true).toArray(),
       db.cashEntries.where('at').between(from, to, true, true).toArray(),
       db.purchases.where('at').between(from, to, true, true).toArray(),
       db.debtEntries.where('at').between(from, to, true, true).toArray(),
+      isGym ? db.checkIns.where('at').between(from, to, true, true).toArray() : Promise.resolve([]),
+      isGym ? db.products.toArray() : Promise.resolve([]),
     ]);
     let cashIn = 0;
     let drawerOut = 0;
@@ -115,8 +123,9 @@ export function ReportsPage() {
       purchased: purchases.reduce((s, p) => s + p.total, 0),
       // Thu nợ là dòng trả nợ không gắn với đơn (dòng gắn đơn là huỷ đơn)
       debtCollected: debts.filter((e) => !e.deletedAt && e.amount < 0 && !e.orderId).reduce((s, e) => s - e.amount, 0),
+      gym: isGym ? summarizeGymActivity({ checkIns, orders, products, from, to }) : null,
     };
-  }, [isMonth, monthKey, from, to]);
+  }, [isMonth, isGym, monthKey, from, to]);
 
   const s = data?.kind === 'month' ? data.month : data?.summary;
   const days = useMemo(() => daysBetween(from, to), [from, to]);
@@ -170,6 +179,10 @@ export function ReportsPage() {
               Lãi gộp = doanh thu − giá vốn. Lãi thực = lãi gộp − tổng chi phí + thu khác.
             </p>
           </div>
+
+          {data.gym && (
+            <GymActivityCard gym={data.gym} checkInLabel="Lượt tập" />
+          )}
 
           {series.length > 1 && <DailyBars series={series} />}
 
@@ -283,6 +296,13 @@ export function ReportsPage() {
             </p>
           </div>
 
+          {data.gym && (
+            <GymActivityCard
+              gym={data.gym}
+              checkInLabel={rangeId === 'today' ? 'Lượt tập hôm nay' : 'Lượt tập'}
+            />
+          )}
+
           {series.length > 1 && <DailyBars series={series} />}
 
           <div className="card p-4">
@@ -353,6 +373,24 @@ function TopProducts({ top }: { top: { name: string; qty: number; revenue: numbe
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function GymActivityCard({
+  gym,
+  checkInLabel,
+}: {
+  gym: { checkInCount: number; dayPassQty: number; dayPassRevenue: number };
+  checkInLabel: string;
+}) {
+  return (
+    <div className="card p-4">
+      <h2 className="mb-3 font-medium text-stone-900">Hoạt động phòng tập</h2>
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label={checkInLabel} value={fmt(gym.checkInCount)} />
+        <Stat label="Vé ngày bán được" value={`${fmt(gym.dayPassQty)} vé · ${vnd(gym.dayPassRevenue)}`} />
       </div>
     </div>
   );
