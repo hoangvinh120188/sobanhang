@@ -1,7 +1,7 @@
 # Kế hoạch: Sổ Bán Hàng cho phòng gym
 
-Lập ngày 19/11/2026. Trạng thái: **đợt 1, 1b, 2, 3 (TASK-032…035) đã xong, đã thử trên trình duyệt, đã
-commit**, chưa phát hành. Tiếp theo (chủ dự án chốt thứ tự): app học viên (mục 11), rồi phát hành.
+Lập ngày 19/11/2026. Trạng thái: **phía phòng gym (đợt 1–3) và app Sổ Tập (đợt 4–5) đã xong, đã phát hành
+19/11/2026** (Sổ Tập ở `/tap/`). Còn chờ chủ dự án: ảnh minh hoạ bài tập (đề xuất tự vẽ bằng agy).
 Chưa thử: quét thẻ QR bằng camera thật, khổ 360px với thanh dưới 5 nút của gym.
 Loại chi mặc định không có "Nhập hàng" (tiền hàng đã tính qua giá vốn/phiếu nhập, tránh trừ hai lần).
 
