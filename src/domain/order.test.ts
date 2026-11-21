@@ -522,4 +522,29 @@ describe('đơn hàng gói tập', () => {
     await cancelOrder(o.id);
     expect(typeof (await db.memberships.get(ms[0].id))?.cancelledAt).toBe('number');
   });
+
+  it('cho phép truyền ngày bắt đầu riêng (opts.startDay) khi bán gói cho hội viên mới', async () => {
+    const c = await addCustomer('Anh Khang');
+    const p = await addProduct({
+      name: 'Gói 3 tháng',
+      price: 800_000,
+      plan: { months: 3 },
+    });
+
+    const o = await payOrder(
+      {
+        items: [lineOf(p, 1)],
+        discount: 0,
+        customerId: c.id,
+        customerName: c.name,
+      },
+      { method: 'cash' },
+      { startDay: '2026-12-01' },
+    );
+
+    const ms = await db.memberships.where('orderId').equals(o.id).toArray();
+    expect(ms).toHaveLength(1);
+    expect(ms[0].startDay).toBe('2026-12-01');
+    expect(ms[0].endDay).toBe(planEndDay('2026-12-01', 3));
+  });
 });

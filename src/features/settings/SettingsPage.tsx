@@ -36,6 +36,9 @@ export function SettingsPage() {
   const [newQuickNote, setNewQuickNote] = useState('');
   const [newLevel, setNewLevel] = useState('');
   const [newExpenseCat, setNewExpenseCat] = useState('');
+  const [showAdvancedModules, setShowAdvancedModules] = useState(false);
+  const showKitchen =
+    s.businessType === 'cart' || s.businessType === 'cafe' || !!s.kitchenTicket || !!s.kitchenScreen;
   const showQuickNotes = (s.businessType !== 'retail' && s.businessType !== 'gym') || s.quickNotes !== undefined;
   const quickNotes = quickNotesOf(s);
   const memberLevels = s.memberLevels ?? [];
@@ -302,12 +305,14 @@ export function SettingsPage() {
               ))}
             </div>
           </div>
-          <Toggle
-            label="Phiếu báo bếp"
-            hint="In món khách gọi cho bếp, pha chế (không có giá)"
-            checked={!!s.kitchenTicket}
-            onChange={(v) => saveSettings({ kitchenTicket: v })}
-          />
+          {showKitchen && (
+            <Toggle
+              label="Phiếu báo bếp"
+              hint="In món khách gọi cho bếp, pha chế (không có giá)"
+              checked={!!s.kitchenTicket}
+              onChange={(v) => saveSettings({ kitchenTicket: v })}
+            />
+          )}
           <button
             className="btn-secondary"
             onClick={() => {
@@ -320,7 +325,7 @@ export function SettingsPage() {
           </button>
         </section>
 
-        <KitchenSection />
+        {showKitchen && <KitchenSection />}
 
         <section className="card p-4">
           <h2 className="font-medium text-stone-900">Loại hình tiệm</h2>
@@ -336,17 +341,60 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
-          <h2 className="mt-6 font-medium text-stone-900">Tính năng</h2>
-          <div className="divide-y divide-stone-100">
-            {MODULE_INFO.map(([key, label, hint]) => (
-              <Toggle
-                key={key}
-                label={label}
-                hint={hint}
-                checked={!!s.modules[key]}
-                onChange={(v) => saveSettings({ modules: { ...s.modules, [key]: v } })}
-              />
-            ))}
+          {s.businessType === 'cafe' && (
+            <div className="mt-4">
+              <span className="label">Cách phục vụ</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={!!s.modules.callNumber && !s.modules.tables}
+                  className={`min-h-12 rounded-xl border-2 px-3 py-2 text-left text-sm font-medium transition-colors duration-150 ${
+                    s.modules.callNumber && !s.modules.tables
+                      ? 'border-brand-600 bg-brand-50 text-stone-900'
+                      : 'border-stone-200 bg-white text-stone-700'
+                  }`}
+                  onClick={() => saveSettings({ modules: { ...s.modules, callNumber: true, tables: false } })}
+                >
+                  Gọi số (trả trước)
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!!s.modules.tables && !s.modules.callNumber}
+                  className={`min-h-12 rounded-xl border-2 px-3 py-2 text-left text-sm font-medium transition-colors duration-150 ${
+                    s.modules.tables && !s.modules.callNumber
+                      ? 'border-brand-600 bg-brand-50 text-stone-900'
+                      : 'border-stone-200 bg-white text-stone-700'
+                  }`}
+                  onClick={() => saveSettings({ modules: { ...s.modules, tables: true, callNumber: false } })}
+                >
+                  Ngồi bàn (tính sau)
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="mt-4">
+            <button
+              type="button"
+              aria-expanded={showAdvancedModules}
+              className="btn-secondary w-full justify-between"
+              onClick={() => setShowAdvancedModules((v) => !v)}
+            >
+              <span>Tùy chỉnh tính năng nâng cao</span>
+              <Icon name={showAdvancedModules ? 'up' : 'down'} size={18} className="text-stone-500" />
+            </button>
+            {showAdvancedModules && (
+              <div className="mt-3 divide-y divide-stone-100">
+                {MODULE_INFO.map(([key, label, hint]) => (
+                  <Toggle
+                    key={key}
+                    label={label}
+                    hint={hint}
+                    checked={!!s.modules[key]}
+                    onChange={(v) => saveSettings({ modules: { ...s.modules, [key]: v } })}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </section>
 

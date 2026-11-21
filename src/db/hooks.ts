@@ -1,5 +1,7 @@
+import type { EntityTable } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, useContext } from 'react';
+import { mergeReorderedIds } from '../domain/reorder';
 import { db, type Order, type Settings } from './schema';
 
 export const SettingsContext = createContext<Settings | null>(null);
@@ -25,6 +27,45 @@ export function useProducts() {
 
 export function useCategories() {
   return useLiveQuery(async () => alive(await db.categories.orderBy('sortOrder').toArray()));
+}
+
+async function reorderSortedTable<T extends { id: string; name: string; sortOrder: number; deletedAt?: number }>(
+  table: EntityTable<T, 'id'>,
+  orderedIds: string[],
+  applyUpdate: (id: string, sortOrder: number, updatedAt: number) => Promise<number>,
+): Promise<void> {
+  if (orderedIds.length === 0) return;
+  const now = Date.now();
+  await db.transaction('rw', table, async () => {
+    const rows = alive(await table.toArray()).sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'vi'),
+    );
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const nextIds = mergeReorderedIds(
+      rows.map((r) => r.id),
+      orderedIds,
+    );
+    for (let i = 0; i < nextIds.length; i++) {
+      const row = byId.get(nextIds[i]);
+      if (row && row.sortOrder !== i) {
+        await applyUpdate(row.id, i, now);
+      }
+    }
+  });
+}
+
+/** Lưu thứ tự mới của hàng hóa / gói hội viên vào Dexie. */
+export async function reorderProducts(orderedIds: string[]): Promise<void> {
+  return reorderSortedTable(db.products, orderedIds, (id, sortOrder, updatedAt) =>
+    db.products.update(id, { sortOrder, updatedAt }),
+  );
+}
+
+/** Lưu thứ tự mới của danh mục vào Dexie. */
+export async function reorderCategories(orderedIds: string[]): Promise<void> {
+  return reorderSortedTable(db.categories, orderedIds, (id, sortOrder, updatedAt) =>
+    db.categories.update(id, { sortOrder, updatedAt }),
+  );
 }
 
 export function useModifierGroups() {

@@ -9,6 +9,7 @@ import {
 import { CheckInError, type CheckInOptions } from './checkin';
 import { membershipStatus } from './membership';
 import { monthRange } from './report';
+import { assertShiftOpenForGym } from './shiftGuard';
 import { dayKey, stamp } from './util';
 
 export interface TrainerSessionItem {
@@ -204,7 +205,10 @@ export async function payTrainerFee(input: {
   }
   const at = input.at ?? Date.now();
 
-  return db.transaction('rw', [db.trainers, db.cashEntries], async () => {
+  return db.transaction('rw', [db.trainers, db.cashEntries, db.settings, db.shifts], async () => {
+    if (input.paidFrom === 'drawer') {
+      await assertShiftOpenForGym();
+    }
     const trainer = await db.trainers.get(input.trainerId);
     if (!trainer || trainer.deletedAt) throw new Error('Không tìm thấy huấn luyện viên');
 

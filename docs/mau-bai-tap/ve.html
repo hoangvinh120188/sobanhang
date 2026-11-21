@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mẫu hình minh họa bài tập vẽ (Việt Nam, cơ tô màu)</title>
+  <style>
+    /* Reset & Base */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #f5f5f4;
+      color: #1c1917;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    header {
+      margin-bottom: 28px;
+    }
+    .back-link {
+      display: inline-block;
+      font-size: 13px;
+      color: #059669;
+      text-decoration: none;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+    .back-link:hover {
+      text-decoration: underline;
+    }
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: #1c1917;
+      margin-bottom: 8px;
+    }
+    .header-desc {
+      font-size: 14px;
+      color: #78716c;
+    }
+
+    /* Exercise Card */
+    .exercise-card {
+      background: #ffffff;
+      border: 1px solid #e7e5e4;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 32px;
+    }
+    @media (min-width: 640px) {
+      .exercise-card {
+        padding: 24px;
+      }
+    }
+    .exercise-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+    .exercise-sub {
+      font-size: 13px;
+      color: #78716c;
+      margin-bottom: 20px;
+    }
+
+    /* Layout phần hiển thị bài tập */
+    .exercise-layout {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+    }
+    @media (min-width: 768px) {
+      .exercise-layout {
+        flex-direction: row;
+        justify-content: center;
+        align-items: flex-start;
+      }
+    }
+
+    /* Cột hình động */
+    .anim-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Khung 300x300 ảnh thay phiên */
+    .frame-box-300 {
+      width: 300px;
+      height: 300px;
+      background: #ffffff;
+      border: 1px solid #e7e5e4;
+      border-radius: 14px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+    .photo-stack-300 {
+      width: 300px;
+      height: 300px;
+      position: relative;
+      background: #ffffff;
+    }
+    .photo-stack-300 img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    /*
+      Chu kỳ 3.0 giây:
+      - Mỗi ảnh 1,5 giây, chuyển mờ 0,3 giây (10% của chu kỳ)
+      - 0s - 1.2s (0% - 40%): Tư thế 0 (đẩy/đứng). Ảnh 1 opacity = 0.
+      - 1.2s - 1.5s (40% - 50%): Chuyển mờ 0.3s (opacity 0 -> 1).
+      - 1.5s - 2.7s (50% - 90%): Tư thế 1 (hạ xuống). Ảnh 1 opacity = 1.
+      - 2.7s - 3.0s (90% - 100%): Chuyển mờ 0.3s về ảnh 0 (opacity 1 -> 0).
+    */
+    .photo-fade-loop {
+      animation: crossfadeExercise 3s ease-in-out infinite;
+    }
+    @keyframes crossfadeExercise {
+      0%, 40% {
+        opacity: 0;
+      }
+      50%, 90% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+      }
+    }
+
+    /* Nhãn nhịp thở chạy cùng nhịp:
+       - Khi chuyển sang tư thế hạ (1.5s - 2.7s): "Hít vào"
+       - Khi về tư thế đẩy/đứng (0s - 1.2s): "Thở ra"
+    */
+    .breath-wrap {
+      margin-top: 12px;
+      display: flex;
+      justify-content: center;
+    }
+    .breath-badge {
+      position: relative;
+      width: 104px;
+      height: 32px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      animation: breathColor 3s ease-in-out infinite;
+    }
+    .breath-text-in,
+    .breath-text-out {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .breath-text-out {
+      animation: breathShowOut 3s ease-in-out infinite;
+    }
+    .breath-text-in {
+      animation: breathShowIn 3s ease-in-out infinite;
+    }
+
+    @keyframes breathColor {
+      0%, 45% {
+        background-color: #ffedd5;
+        color: #9a3412;
+      }
+      50%, 95% {
+        background-color: #dbeafe;
+        color: #1e40af;
+      }
+      100% {
+        background-color: #ffedd5;
+        color: #9a3412;
+      }
+    }
+    @keyframes breathShowOut {
+      0%, 45% { opacity: 1; visibility: visible; }
+      50%, 95% { opacity: 0; visibility: hidden; }
+      100% { opacity: 1; visibility: visible; }
+    }
+    @keyframes breathShowIn {
+      0%, 45% { opacity: 0; visibility: hidden; }
+      50%, 95% { opacity: 1; visibility: visible; }
+      100% { opacity: 0; visibility: hidden; }
+    }
+
+    /* Cột 2 ảnh tĩnh nhỏ */
+    .static-previews {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .static-pair {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+    }
+    .static-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 140px;
+    }
+    .static-frame {
+      width: 140px;
+      height: 140px;
+      background: #ffffff;
+      border: 1px solid #e7e5e4;
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 6px;
+    }
+    .static-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .static-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #57534e;
+      text-align: center;
+    }
+    .static-caption {
+      font-size: 11px;
+      color: #a8a29e;
+      text-align: center;
+    }
+
+    /* Hướng dẫn kỹ thuật */
+    .guide-box {
+      margin-top: 16px;
+      background: #fafaf9;
+      border: 1px solid #e7e5e4;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 13px;
+      color: #44403c;
+    }
+    .guide-box strong {
+      color: #1c1917;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      
+      <h1>Mẫu hình minh họa bài tập vẽ (Người Việt, cơ tô màu)</h1>
+      <p class="header-desc">Duyệt thử 3 bài tập mẫu với 2 tư thế bắt đầu và kết thúc (người Việt Nam, cùng trang phục, nhóm cơ tô màu cam đỏ).</p>
+    </header>
+
+    <!-- BÀI 1: BENCH PRESS -->
+    <section class="exercise-card" id="card-bench">
+      <h2 class="exercise-title">1. Đẩy ngực tạ đòn (Barbell Bench Press)</h2>
+      <p class="exercise-sub">Cơ chính: Ngực (Pectoralis major) · Dụng cụ: Ghế phẳng &amp; Tạ đòn</p>
+
+      <div class="exercise-layout">
+        <div class="anim-col">
+          <div class="frame-box-300">
+            <div class="photo-stack-300">
+              <img src="ve/bench-0.jpg" alt="Đẩy ngực tạ đòn - Tư thế bắt đầu">
+              <img src="ve/bench-1.jpg" alt="Đẩy ngực tạ đòn - Tư thế hạ" class="photo-fade-loop">
+            </div>
+          </div>
+          <div class="breath-wrap">
+            <div class="breath-badge">
+              <span class="breath-text-out">Thở ra</span>
+              <span class="breath-text-in">Hít vào</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="static-previews">
+          <div class="static-pair">
+            <div class="static-item">
+              <div class="static-frame">
+                <img src="ve/bench-0.jpg" alt="Tư thế đầu">
+              </div>
+              <div class="static-label">Tư thế đầu</div>
+              <div class="static-caption">Tay duỗi, tạ trên vai</div>
+            </div>
+            <div class="static-item">
+              <div class="static-frame">
+                <img src="ve/bench-1.jpg" alt="Tư thế cuối">
+              </div>
+              <div class="static-label">Tư thế cuối</div>
+              <div class="static-caption">Hạ tạ giữa ngực</div>
+            </div>
+          </div>
+          <div class="guide-box">
+            <strong>Nhóm cơ kích hoạt:</strong> Cơ ngực được tô màu cam đỏ nổi bật trên da.<br>
+            <strong>Nhịp thở:</strong> Hít vào khi hạ tạ xuống ngực; Thở ra dứt khoát khi đẩy tạ lên cao.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BÀI 2: SQUAT -->
+    <section class="exercise-card" id="card-squat">
+      <h2 class="exercise-title">2. Squat gánh tạ đòn (Barbell Squat)</h2>
+      <p class="exercise-sub">Cơ chính: Đùi trước &amp; Mông (Quadriceps &amp; Gluteus) · Dụng cụ: Tạ đòn</p>
+
+      <div class="exercise-layout">
+        <div class="anim-col">
+          <div class="frame-box-300">
+            <div class="photo-stack-300">
+              <img src="ve/squat-0.jpg" alt="Squat - Tư thế đứng thẳng">
+              <img src="ve/squat-1.jpg" alt="Squat - Tư thế ngồi xuống" class="photo-fade-loop">
+            </div>
+          </div>
+          <div class="breath-wrap">
+            <div class="breath-badge">
+              <span class="breath-text-out">Thở ra</span>
+              <span class="breath-text-in">Hít vào</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="static-previews">
+          <div class="static-pair">
+            <div class="static-item">
+              <div class="static-frame">
+                <img src="ve/squat-0.jpg" alt="Tư thế đầu">
+              </div>
+              <div class="static-label">Tư thế đầu</div>
+              <div class="static-caption">Đứng thẳng gánh tạ</div>
+            </div>
+            <div class="static-item">
+              <div class="static-frame">
+                <img src="ve/squat-1.jpg" alt="Tư thế cuối">
+              </div>
+              <div class="static-label">Tư thế cuối</div>
+              <div class="static-caption">Ngồi đùi song song sàn</div>
+            </div>
+          </div>
+          <div class="guide-box">
+            <strong>Nhóm cơ kích hoạt:</strong> Đùi trước và mông tô màu cam đỏ nổi bật trên da.<br>
+            <strong>Nhịp thở:</strong> Hít vào sâu gồng chặt bụng khi hạ người xuống; Thở ra khi đạp chân đứng thẳng lên.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BÀI 3: PUSHUPS -->
+    <section class="exercise-card" id="card-pushup">
+      <h2 class="exercise-title">3. Hít đất (Pushups)</h2>
+      <p class="exercise-sub">Cơ chính: Ngực &amp; Tay sau (Pectorals &amp; Triceps) · Dụng cụ: Trọng lượng cơ thể</p>
+
+      <div class="exercise-layout">
+        <div class="anim-col">
+          <div class="frame-box-300">
+            <div class="photo-stack-300">
+              <img src="ve/pushup-0.jpg" alt="Hít đất - Tư thế chống thẳng tay">
+              <img src="ve/pushup-1.jpg" alt="Hít đất - Tư thế hạ sát sàn" class="photo-fade-loop">
+            </div>
+          </div>
+          <div class="breath-wrap">
+            <div class="breath-badge">
+              <span class="breath-text-out">Thở ra</span>
+              <span class="breath-text-in">Hít vào</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="static-previews">
+          <div class="static-pair">
+            <div class="static-item">
+              <div class="static-frame">
+                <img src="ve/pushup-0.jpg" alt="Tư thế đầu">
+              </div>
+              <div class="static-label">Tư thế đầu</div>
+              <div class="static-caption">Thẳng tay, người thẳng</div>
+            </div>
+            <div class="static-item">
+              <div class="static-frame">
+                <img src="ve/pushup-1.jpg" alt="Tư thế cuối">
+              </div>
+              <div class="static-label">Tư thế cuối</div>
+              <div class="static-caption">Ngực gần chạm sàn</div>
+            </div>
+          </div>
+          <div class="guide-box">
+            <strong>Nhóm cơ kích hoạt:</strong> Cơ ngực và cơ bắp tay sau (triceps) tô màu cam đỏ.<br>
+            <strong>Nhịp thở:</strong> Hít vào khi gập khuỷu tay hạ người sát sàn; Thở ra khi đẩy mạnh cánh tay về vị trí ban đầu.
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

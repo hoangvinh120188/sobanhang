@@ -12,6 +12,7 @@ import { kitchenLines } from '../../domain/table';
 import { orderQrPayload } from '../../printing/receipt';
 import { toast, toastError } from '../../ui/dialogs';
 import { Modal } from '../../ui/Modal';
+import { NeedShiftBanner, useNeedsShiftForGym } from '../../ui/NeedShiftBanner';
 import { CustomerPicker } from '../customers/CustomerPicker';
 import { cartDraft, useCart } from './cartStore';
 import { CashPaymentSection, PaymentMethodTabs, TransferPaymentSection } from './PaymentSections';
@@ -29,6 +30,8 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const isGym = settings.businessType === 'gym';
+  const needsShift = useNeedsShiftForGym();
+  const blockedByShift = needsShift && method !== 'debt';
   const hasPlan = cart.items.some((it) => !!products.find((p) => p.id === it.productId)?.plan);
   const ptItems = cart.items.filter((it) => !!products.find((p) => p.id === it.productId)?.plan?.pt);
   const needsMemberInCart = cart.items.some((it) => {
@@ -128,9 +131,12 @@ export function PayModal({ onClose, onPaid }: { onClose: () => void; onPaid: (o:
         title="Thanh toán"
         onClose={onClose}
         footer={
-          <button className="btn-primary btn-lg w-full" disabled={busy} onClick={confirm}>
-            {confirmText}
-          </button>
+          <div className="flex flex-col gap-2">
+            <NeedShiftBanner show={blockedByShift} />
+            <button className="btn-primary btn-lg w-full" disabled={busy || blockedByShift} onClick={confirm}>
+              {confirmText}
+            </button>
+          </div>
         }
       >
         <div className="text-center">

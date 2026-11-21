@@ -16,6 +16,7 @@ import { Icon } from '../../ui/Icon';
 import { Empty, Field, MoneyInput, Toggle } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
 import { Modal } from '../../ui/Modal';
+import { NeedShiftBanner, useNeedsShiftForGym } from '../../ui/NeedShiftBanner';
 
 type MonthTab = 'month' | 'lastMonth';
 
@@ -441,6 +442,8 @@ function PayTrainerModal({
   const [paidFrom, setPaidFrom] = useState<'drawer' | 'outside'>('drawer');
   const [note, setNote] = useState(`Tiền công PT ${trainer.name} tháng ${monthLabel}`);
   const [busy, setBusy] = useState(false);
+  const needsShift = useNeedsShiftForGym();
+  const blockedByShift = needsShift && paidFrom === 'drawer';
 
   const confirm = async () => {
     if (busy) return;
@@ -470,14 +473,17 @@ function PayTrainerModal({
       title={`Trả tiền công · ${trainer.name}`}
       onClose={onClose}
       footer={
-        <button
-          type="button"
-          className="btn-primary btn-lg w-full tabular-nums"
-          disabled={busy || amount <= 0}
-          onClick={() => void confirm()}
-        >
-          Xác nhận trả {amount > 0 ? vnd(amount) : ''}
-        </button>
+        <div className="flex flex-col gap-2">
+          <NeedShiftBanner show={blockedByShift} />
+          <button
+            type="button"
+            className="btn-primary btn-lg w-full tabular-nums"
+            disabled={busy || amount <= 0 || blockedByShift}
+            onClick={() => void confirm()}
+          >
+            Xác nhận trả {amount > 0 ? vnd(amount) : ''}
+          </button>
+        </div>
       }
     >
       <div className="flex flex-col gap-3">

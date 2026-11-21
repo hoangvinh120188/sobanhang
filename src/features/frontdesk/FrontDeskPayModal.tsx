@@ -10,6 +10,7 @@ import { orderQrPayload } from '../../printing/receipt';
 import { toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Modal } from '../../ui/Modal';
+import { NeedShiftBanner, useNeedsShiftForGym } from '../../ui/NeedShiftBanner';
 import { CashPaymentSection, PaymentMethodTabs, TransferPaymentSection } from '../pos/PaymentSections';
 import { buildPlanOrderItem, pickDefaultLevel } from './frontdesk';
 
@@ -41,6 +42,8 @@ export function FrontDeskPayModal({
   const [qr, setQr] = useState('');
   const [previewCode, setPreviewCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const needsShift = useNeedsShiftForGym();
+  const blockedByShift = needsShift && method !== 'debt';
 
   const selectedProduct = products.find((p) => p.id === productId) ?? products[0];
   const today = dayKey(Date.now());
@@ -115,9 +118,17 @@ export function FrontDeskPayModal({
       title={mode === 'day' ? `Thu vé ngày · ${customer.name}` : `Đóng tiền gói · ${customer.name}`}
       onClose={onClose}
       footer={
-        <button type="button" className="btn-primary btn-lg w-full tabular-nums" disabled={busy} onClick={confirm}>
-          {method === 'debt' ? `Ghi nợ · ${vnd(total)}` : `Đã thu · ${vnd(total)}`}
-        </button>
+        <div className="flex flex-col gap-2">
+          <NeedShiftBanner show={blockedByShift} />
+          <button
+            type="button"
+            className="btn-primary btn-lg w-full tabular-nums"
+            disabled={busy || blockedByShift}
+            onClick={confirm}
+          >
+            {method === 'debt' ? `Ghi nợ · ${vnd(total)}` : `Đã thu · ${vnd(total)}`}
+          </button>
+        </div>
       }
     >
       <div className="flex flex-col gap-4">
@@ -216,11 +227,17 @@ export function FrontDeskPayModal({
           </div>
         )}
 
-        {plan && !isDayPlan(plan) && (
-          <p className="text-sm text-stone-600 tabular-nums">
-            Hiệu lực dự kiến: <span className="font-medium text-stone-900">{fmtDay(previewStart)}</span> →{' '}
-            <span className="font-medium text-stone-900">{fmtDay(previewEnd)}</span>
-          </p>
+        {plan && (
+          <div className="rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-2.5 text-sm tabular-nums">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-stone-600">Ngày bắt đầu</span>
+              <span className="font-semibold text-stone-900">{fmtDay(previewStart)}</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="text-stone-600">Ngày kết thúc</span>
+              <span className="font-semibold text-brand-800">{fmtDay(previewEnd)}</span>
+            </div>
+          </div>
         )}
 
         <div className="border-t border-stone-100 pt-3 text-center">

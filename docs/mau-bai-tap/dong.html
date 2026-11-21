@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mẫu hình động bài tập</title>
+<style>
+  :root { --bg:#f5f5f4; --card:#ffffff; --line:#e7e5e4; --ink:#1c1917; --muted:#78716c;
+          --in-bg:#dbeafe; --in-fg:#1e40af; --out-bg:#ffedd5; --out-fg:#9a3412; --rest-bg:#f5f5f4; --rest-fg:#57534e; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg:#1c1917; --card:#292524; --line:#44403c; --ink:#f5f5f4; --muted:#a8a29e; --rest-bg:#44403c; --rest-fg:#e7e5e4; } }
+  :root[data-theme="dark"] { --bg:#1c1917; --card:#292524; --line:#44403c; --ink:#f5f5f4; --muted:#a8a29e; --rest-bg:#44403c; --rest-fg:#e7e5e4; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         line-height:1.5; padding:24px 16px 48px; }
+  .wrap { max-width:720px; margin:0 auto; }
+  h1 { font-size:22px; margin-bottom:6px; }
+  .sub { color:var(--muted); font-size:14px; margin-bottom:24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .card h2 { font-size:17px; margin-bottom:2px; }
+  .card p { font-size:13px; color:var(--muted); margin-bottom:12px; }
+  .frame { background:#fff; border-radius:12px; overflow:hidden; aspect-ratio:1; }
+  .frame img { width:100%; height:100%; display:block; }
+  .badge { margin:12px auto 0; width:132px; height:36px; border-radius:999px; display:flex; align-items:center;
+           justify-content:center; font-weight:600; font-size:15px; background:var(--rest-bg); color:var(--rest-fg);
+           transition:background-color .15s, color .15s; }
+  .badge.in { background:var(--in-bg); color:var(--in-fg); }
+  .badge.out { background:var(--out-bg); color:var(--out-fg); }
+  .note { margin-top:24px; font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mẫu hình động bài tập</h1>
+  <p class="sub">Mỗi bài vẽ 4 khung liên tiếp trong cùng một bức, chiếu lần lượt tới lui như lật sổ hình (bản 2: bỏ khung trộn mờ gây hình chồng hình). Nhãn hít thở chạy theo động tác.</p>
+  <div class="grid">
+    <div class="card">
+      <h2>Đẩy ngực tạ đòn</h2>
+      <p>Ngực · Tạ đòn</p>
+      <div class="frame"><img src="sprite/bench.webp" alt="Đẩy ngực tạ đòn chuyển động"></div>
+      <div class="badge" data-breath>Sẵn sàng</div>
+    </div>
+    <div class="card">
+      <h2>Squat gánh tạ đòn</h2>
+      <p>Đùi trước, mông · Tạ đòn</p>
+      <div class="frame"><img src="sprite/squat.webp" alt="Squat gánh tạ chuyển động"></div>
+      <div class="badge" data-breath>Sẵn sàng</div>
+    </div>
+  </div>
+  <p class="note">Hít đất sẽ vẽ lại bản 4 khung (bản 9 khung bị cắt mất đầu, chân).</p>
+</div>
+<script>
+  // Một chu kỳ ảnh động: dừng trên 450ms, hạ 520ms, dừng dưới 450ms, lên 520ms (tổng 1940ms).
+  const CYCLE = 1940, IN_FROM = 450, OUT_FROM = 1420;
+  document.querySelectorAll('.card').forEach((card) => {
+    const img = card.querySelector('img');
+    const badge = card.querySelector('[data-breath]');
+    let t0 = null;
+    const start = () => { t0 = performance.now(); };
+    if (img.complete) start(); else img.addEventListener('load', start);
+    const tick = (now) => {
+      if (t0 !== null) {
+        const t = (now - t0) % CYCLE;
+        const inhale = t >= IN_FROM && t < OUT_FROM;
+        badge.textContent = inhale ? 'Hít vào' : 'Thở ra';
+        badge.className = 'badge ' + (inhale ? 'in' : 'out');
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+</script>
+</body>
+</html>

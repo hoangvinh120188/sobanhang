@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useSettings } from '../../db/hooks';
 import type { Shift } from '../../db/schema';
+import { getLatestHandover } from '../../domain/handover';
 import { vnd } from '../../domain/money';
 import {
   closeShift,
@@ -71,16 +72,17 @@ export function ShiftPage() {
   const settings = useSettings();
   const data = useLiveQuery(async () => {
     const open = await getOpenShift();
-    const [summary, openCashOut, recent] = await Promise.all([
+    const [summary, openCashOut, recent, latestHandover] = await Promise.all([
       open ? shiftSummary(open) : Promise.resolve(undefined),
       open ? shiftCashOutDetails(open) : Promise.resolve(undefined),
       listClosedShifts(30),
+      getLatestHandover(),
     ]);
-    return { open: open ?? null, summary, openCashOut, recent };
+    return { open: open ?? null, summary, openCashOut, recent, latestHandover: latestHandover ?? null };
   }, []);
 
   const [staffName, setStaffName] = useState(() => getLastStaffName());
-  const [openingCash, setOpeningCash] = useState(0);
+  const [openingCash, setOpeningCash] = useState<number | null>(null);
   const [countedCash, setCountedCash] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -91,14 +93,27 @@ export function ShiftPage() {
   const summary = data?.summary;
   const openCashOut = data?.openCashOut;
   const recent = data?.recent ?? [];
+  const latestClosed = recent[0];
+  const latestHandover = data?.latestHandover ?? null;
+  const useHandoverKept =
+    !!latestHandover &&
+    (!latestClosed ||
+      latestHandover.closedAt > (latestClosed.closedAt ?? 0) ||
+      latestHandover.shiftIds.includes(latestClosed.id));
+  const effectiveOpeningCash = openingCash ?? (useHandoverKept ? latestHandover.keptCash : 0);
+  const openingHint = useHandoverKept
+    ? `Theo lần chốt sổ ${fmtDate(latestHandover.closedAt)}`
+    : latestClosed?.countedCash !== undefined
+      ? `Ca trước đếm được: ${vnd(latestClosed.countedCash)}`
+      : undefined;
 
   const handleOpen = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      await openShift(openingCash, staffName);
+      await openShift(effectiveOpeningCash, staffName);
       saveLastStaffName(staffName);
-      setOpeningCash(0);
+      setOpeningCash(null);
       setCountedCash(null);
       setNote('');
       setJustClosed(null);
@@ -127,6 +142,7 @@ export function ShiftPage() {
     setBusy(true);
     try {
       const closed = await closeShift(open.id, countedCash, note);
+      setOpeningCash(null);
       setCountedCash(null);
       setNote('');
       setStaffName(getLastStaffName());
@@ -173,8 +189,8 @@ export function ShiftPage() {
               onChange={(e) => setStaffName(e.target.value)}
             />
           </Field>
-          <Field label="Tiền có sẵn trong két">
-            <MoneyInput value={openingCash} onChange={setOpeningCash} />
+          <Field label="Tiền có sẵn trong két" hint={openingHint}>
+            <MoneyInput value={effectiveOpeningCash} onChange={setOpeningCash} />
           </Field>
           <button type="button" className="btn-primary w-full" disabled={busy} onClick={handleOpen}>
             Mở ca

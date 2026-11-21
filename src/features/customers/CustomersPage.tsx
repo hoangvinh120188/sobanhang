@@ -1,12 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useCustomers, useMemberships, useSettings } from '../../db/hooks';
-import { db, type Membership } from '../../db/schema';
+import { db, type Membership, type Order } from '../../db/schema';
 import { collectDebt } from '../../domain/debt';
 import {
   daysLeft,
   diffDays,
+  fmtDay,
   fmtShortDay,
   gymMemberSummary,
   nextPaymentDay,
@@ -20,6 +21,8 @@ import { Icon } from '../../ui/Icon';
 import { Empty, Field, MoneyInput, SearchBox } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
 import { Modal } from '../../ui/Modal';
+import { ReceiptModal } from '../pos/ReceiptModal';
+import { AddMemberModal } from './AddMemberModal';
 import { createCustomer } from './CustomerPicker';
 import { MEMBER_STATUS_META, MemberDetail } from './MemberDetail';
 
@@ -48,12 +51,14 @@ const SORT_RANK: Record<MemberSummaryStatus, number> = {
 };
 
 function GymMembersPage() {
+  const settings = useSettings();
   const customers = useCustomers();
   const memberships = useMemberships();
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [viewing, setViewing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [receipt, setReceipt] = useState<Order | null>(null);
 
   const paramFilter = searchParams.get('filter');
   const filter: MemberFilter =
@@ -113,7 +118,15 @@ function GymMembersPage() {
       }
       toolbar={
         <div className="flex flex-col gap-3">
-          <SearchBox value={q} onChange={setQ} placeholder="Tìm tên hoặc số điện thoại" />
+          <div className="flex items-center gap-2">
+            <SearchBox value={q} onChange={setQ} placeholder="Tìm tên hoặc số điện thoại" />
+            <Link
+              to="/products?tab=plans"
+              className="btn-secondary shrink-0 px-3 text-sm whitespace-nowrap"
+            >
+              Gói tập
+            </Link>
+          </div>
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
             {FILTER_OPTIONS.map((opt) => (
               <button
@@ -135,6 +148,7 @@ function GymMembersPage() {
           const meta = MEMBER_STATUS_META[summary.status];
           const cur = summary.current;
           const subParts = [c.phone, c.level, c.debt > 0 ? `Nợ ${vnd(c.debt)}` : null].filter(Boolean);
+          const chainEnd = cur ? (summary.endDay ?? cur.endDay) : undefined;
           let detailText = '';
           if (cur) {
             const leftS = sessionsLeft(cur);
@@ -149,7 +163,7 @@ function GymMembersPage() {
             } else if (cur.days !== undefined) {
               detailText = cur.endDay === today ? 'Vé ngày' : `đến ${fmtShortDay(cur.endDay)}`;
             } else {
-              detailText = `đến ${fmtShortDay(summary.endDay ?? cur.endDay)}`;
+              detailText = `đến ${fmtShortDay(chainEnd!)}`;
             }
           }
           return (
@@ -163,6 +177,11 @@ function GymMembersPage() {
                 {subParts.length > 0 && (
                   <span className="block truncate text-sm text-stone-500">{subParts.join(' · ')}</span>
                 )}
+                {cur && (
+                  <span className="mt-0.5 block truncate text-xs text-stone-600 tabular-nums">
+                    {cur.name} · {fmtDay(cur.startDay)} → {fmtDay(chainEnd!)}
+                  </span>
+                )}
               </span>
               <span className="flex shrink-0 flex-col items-end">
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${meta.cls}`}>
@@ -174,70 +193,25 @@ function GymMembersPage() {
           );
         })}
       </div>
-      {adding && <MemberForm onClose={() => setAdding(false)} />}
+      {adding && (
+        <AddMemberModal
+          onCreated={(_c, order) => {
+            setAdding(false);
+            if (order) setReceipt(order);
+          }}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {viewing && <MemberDetail customerId={viewing} onClose={() => setViewing(null)} />}
+      {receipt && (
+        <ReceiptModal
+          order={receipt}
+          title="Đã thu"
+          autoPrint={settings.autoPrint ?? 'off'}
+          onClose={() => setReceipt(null)}
+        />
+      )}
     </Page>
-  );
-}
-
-function MemberForm({ onClose }: { onClose: () => void }) {
-  const settings = useSettings();
-  const levels = settings.memberLevels ?? [];
-  const today = dayKey(Date.now());
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [level, setLevel] = useState(levels[0] ?? '');
-  const [birthday, setBirthday] = useState('');
-
-  const save = async () => {
-    if (!name.trim()) return toast('Chưa nhập tên hội viên', 'error');
-    await createCustomer(name, phone, {
-      level: level || undefined,
-      birthday: birthday || undefined,
-    });
-    onClose();
-  };
-
-  return (
-    <Modal
-      title="Thêm hội viên"
-      onClose={onClose}
-      footer={
-        <button className="btn-primary w-full" onClick={() => void save()}>
-          Lưu
-        </button>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Field label="Tên hội viên">
-          <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="Số điện thoại (không bắt buộc)">
-          <input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>
-        {levels.length > 0 && (
-          <Field label="Cấp độ">
-            <select className="input" value={level} onChange={(e) => setLevel(e.target.value)}>
-              <option value="">Không có</option>
-              {levels.map((lvl) => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <Field label="Ngày sinh (không bắt buộc)">
-          <input
-            type="date"
-            className="input"
-            max={today}
-            value={birthday}
-            onChange={(e) => setBirthday(e.target.value)}
-          />
-        </Field>
-      </div>
-    </Modal>
   );
 }
 

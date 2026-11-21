@@ -1,4 +1,5 @@
 import { db } from '../db/schema';
+import { assertShiftOpenForGym } from './shiftGuard';
 import { stamp } from './util';
 
 /**
@@ -27,7 +28,8 @@ export async function addDebtEntry(
 /** Khách trả nợ. */
 export async function collectDebt(customerId: string, amount: number, note = 'Thu nợ'): Promise<void> {
   if (amount <= 0) throw new Error('Số tiền thu phải lớn hơn 0');
-  await db.transaction('rw', db.customers, db.debtEntries, async () => {
+  await db.transaction('rw', [db.customers, db.debtEntries, db.settings, db.shifts], async () => {
+    await assertShiftOpenForGym();
     await addDebtEntry(customerId, -amount, { note });
   });
 }

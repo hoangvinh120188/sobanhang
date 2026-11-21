@@ -70,4 +70,13 @@ new | doing ──cancelOrder──▶ cancelled          new | doing ──serv
 - Hàng chờ máy bán hàng (`sbh.kitchenOutbox` trong localStorage, `src/cloud/kitchenLink.ts`): lưu tin `add`/`cancelOrder`/`served` khi bật `settings.kitchenScreen`; bỏ tin cũ quá 12 giờ, tối đa 200 tin. Có mạng và đang nối `online` thì gửi lần lượt, bỏ khỏi hàng chờ ngay khi `ws.send` không lỗi; phòng trả `rejected` thì `console.warn`, không gửi lại.
 - Khi mọi phiếu (trừ `cancelled`) của một đơn sang `done` (`ordersToServe` trong `src/domain/kitchenFeed.ts`), máy bán hàng tự chuyển đơn `serving: 'waiting'` sang `done` (`markServed`).
 
+## 9. Chốt sổ giao tiền — `src/domain/handover.ts`
+
+- Trạng thái: chưa chốt (gom các ca đã chốt có `closedAt > lockAt`) → đã chốt (`Handover`, giữ `fromAt`, `closedAt`, `cashOnHand`, `handedCash`, `keptCash`, `shiftIds`) → đã hủy (`deletedAt`, xóa mềm).
+- Điều kiện chốt (`previewHandover`, `closeHandover`): không được có ca đang mở và phải có ít nhất một ca đã chốt từ lần chốt trước; `handedCash` là số nguyên trong `[0, cashOnHand]`.
+- Luật khóa sổ (`getLockAt`): trả về `closedAt` của lần chốt sổ chưa xóa mềm mới nhất (`0` nếu chưa có). Bên trong transaction của `cancelOrder` (đơn `paid` có `paidAt <= lockAt`) và `deleteCashEntry`/`restoreCashEntry` (khoản có `at <= lockAt`) đều bị chặn.
+- Hủy chốt sổ (`cancelLastHandover`): chỉ hủy được lần chốt sổ chưa xóa mềm mới nhất; hủy xong thì `getLockAt` lùi về lần trước đó (hoặc `0`), mở khóa lại các đơn và khoản thu chi trong kỳ vừa hủy.
+- Bắt buộc mở ca ở phòng gym (`src/domain/shiftGuard.ts`, `assertShiftOpenForGym`): khi `settings.businessType === 'gym'` và chưa có ca đang mở, mọi thao tác làm thay đổi tiền két đều bị chặn bên trong transaction (`payOrder` tiền mặt/chuyển khoản, `collectDebt`, `payTrainerFee` với `paidFrom === 'drawer'`, `addCashEntry` loại `in` hoặc `out` khác `'outside'`).
+- Vẫn cho phép khi gym chưa mở ca: bán ghi nợ (`payOrder` với `method === 'debt'`), chi/trả công PT nguồn `'outside'`, lưu đơn chờ, hủy đơn (theo luật khóa sổ), điểm danh, ghi buổi PT, mở/chốt ca và chốt sổ; các loại hình khác (`cart`, `cafe`, `retail`) giữ nguyên.
+
 ## Còn để ngỏ

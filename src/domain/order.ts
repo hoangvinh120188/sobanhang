@@ -1,7 +1,9 @@
 import { db, type CheckIn, type Membership, type Order, type OrderItem, type PaymentMethod } from '../db/schema';
 import { addDebtEntry } from './debt';
+import { getLockAt } from './handover';
 import { dayPlanEndDay, isDayPlan, planEndDay, renewalStart } from './membership';
 import { canDo } from './orderState';
+import { assertShiftOpenForGym } from './shiftGuard';
 import { moveStock } from './stock';
 import { dayKey, stamp, uid } from './util';
 
@@ -164,13 +166,16 @@ export async function saveOpenOrder(draft: OrderDraft): Promise<Order> {
 export async function payOrder(
   draft: OrderDraft,
   pay: { method: PaymentMethod; cashReceived?: number },
-  opts?: { serving?: boolean },
+  opts?: { serving?: boolean; startDay?: string },
 ): Promise<Order> {
   if (pay.method === 'debt' && !draft.customerId) throw new Error('Bán ghi nợ cần chọn khách hàng');
   return db.transaction(
     'rw',
-    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships, db.checkIns],
+    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships, db.checkIns, db.settings, db.shifts],
     async () => {
+      if (pay.method === 'cash' || pay.method === 'transfer') {
+        await assertShiftOpenForGym();
+      }
       const at = Date.now();
       const built = await buildOrder(draft, at);
       const itemProducts = await Promise.all(built.items.map((it) => db.products.get(it.productId)));
@@ -192,6 +197,8 @@ export async function payOrder(
 
       const createdMemberships: Membership[] = [];
       const createdCheckIns: CheckIn[] = [];
+      const customStart =
+        opts?.startDay && /^\d{4}-\d{2}-\d{2}$/.test(opts.startDay) ? opts.startDay : undefined;
       if (order.customerId) {
         const today = dayKey(at);
         const pool = await db.memberships.where('customerId').equals(order.customerId).toArray();
@@ -203,7 +210,7 @@ export async function payOrder(
           const hasSessions = !dayPlan && plan.sessions !== undefined;
           const isPt = !dayPlan && !!plan.pt;
           const trainerId = isPt ? it.trainerId?.trim() || undefined : undefined;
-          const startDay = renewalStart(pool, plan, today);
+          const startDay = customStart ?? renewalStart(pool, plan, today);
           const endDay = dayPlan
             ? dayPlanEndDay(startDay, plan.days! * it.qty)
             : planEndDay(startDay, plan.months * it.qty);
@@ -231,7 +238,7 @@ export async function payOrder(
               customerId: order.customerId,
               membershipId: membership.id,
               usedSession: false,
-              dayKey: today,
+              dayKey: startDay,
               at,
             });
           }
@@ -273,10 +280,16 @@ export async function payOrder(
 export async function cancelOrder(orderId: string): Promise<void> {
   await db.transaction(
     'rw',
-    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships, db.checkIns],
+    [db.orders, db.products, db.stockMovements, db.customers, db.debtEntries, db.memberships, db.checkIns, db.handovers],
     async () => {
       const order = await db.orders.get(orderId);
       if (!order || !canDo(order, 'cancel')) return;
+      if (order.status === 'paid' && order.paidAt !== undefined) {
+        const lockAt = await getLockAt();
+        if (order.paidAt <= lockAt) {
+          throw new Error('Đơn thuộc kỳ đã chốt sổ, không hủy được');
+        }
+      }
       const at = Date.now();
       if (order.status === 'paid') {
         const moves = await db.stockMovements.where('refId').equals(order.id).toArray();

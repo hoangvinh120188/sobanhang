@@ -25,6 +25,10 @@ const PATHS = {
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm0-13v4l3 2',
   truck: 'M2 6h11v10H2V6zm11 4h4l3 3v3h-7v-6zM6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   phone: 'M8 3h8v18H8V3zm3 15h2',
+  grip:
+    'M9 7a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm6-12a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm0 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+  up: 'M12 19V5m0 0l-6 6m6-6l6 6',
+  down: 'M12 5v14m0 0l-6-6m6 6l6-6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

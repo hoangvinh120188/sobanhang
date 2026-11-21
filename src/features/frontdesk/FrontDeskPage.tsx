@@ -23,10 +23,11 @@ import { pickPtMembership, recordPtSession } from '../../domain/trainer';
 import { dayKey, fmtTime } from '../../domain/util';
 import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
-import { Empty, Field, SearchBox } from '../../ui/inputs';
+import { Empty, SearchBox } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
 import { Modal } from '../../ui/Modal';
-import { createCustomer } from '../customers/CustomerPicker';
+import { NeedShiftBanner } from '../../ui/NeedShiftBanner';
+import { AddMemberModal } from '../customers/AddMemberModal';
 import { MEMBER_STATUS_META, MemberDetail } from '../customers/MemberDetail';
 import { BarcodeScanner, qrScannerSupported } from '../pos/BarcodeScanner';
 import { ReceiptModal } from '../pos/ReceiptModal';
@@ -288,6 +289,7 @@ export function FrontDeskPage() {
         </div>
       }
     >
+      <NeedShiftBanner className="mb-3" />
       {selectedCustomer ? (
         <SelectedMemberCard
           customer={selectedCustomer}
@@ -451,12 +453,13 @@ export function FrontDeskPage() {
       )}
 
       {addingQuery !== null && (
-        <QuickMemberModal
+        <AddMemberModal
           initialQuery={addingQuery}
-          onCreated={(c) => {
+          onCreated={(c, order) => {
             setAddingQuery(null);
             setQ('');
             setSelectedId(c.id);
+            if (order) setReceipt(order);
           }}
           onClose={() => setAddingQuery(null)}
         />
@@ -640,12 +643,17 @@ function SelectedMemberCard({
           ) : activePtPlan && cur.id === activePtPlan.id ? (
             <>
               <div className="font-medium text-stone-900">{cur.name}</div>
+              <div className="mt-0.5 text-xs text-stone-600 tabular-nums">
+                {fmtDay(cur.startDay)} → {fmtDay(cur.endDay)}
+              </div>
               <div className="mt-1 text-sm font-semibold text-brand-800 tabular-nums">{ptLineText}</div>
-              <div className="mt-0.5 text-xs text-stone-600 tabular-nums">Hạn {fmtDay(cur.endDay)}</div>
             </>
           ) : (
             <>
               <div className="font-medium text-stone-900">{cur.name}</div>
+              <div className="mt-0.5 text-xs text-stone-600 tabular-nums">
+                {fmtDay(cur.startDay)} → {fmtDay(chainEnd!)}
+              </div>
               {summary.status === 'paused' && cur.pausedFrom ? (
                 <div className="mt-1 text-sm text-stone-700 tabular-nums">
                   Đang bảo lưu từ {fmtShortDay(cur.pausedFrom)}
@@ -655,6 +663,10 @@ function SelectedMemberCard({
                   {leftSess !== undefined && leftSess === 0
                     ? 'Đã hết số buổi'
                     : `Đã hết hạn ${fmtDay(cur.endDay)}`}
+                </div>
+              ) : summary.status === 'upcoming' ? (
+                <div className="mt-1 text-sm font-medium text-sky-800 tabular-nums">
+                  Bắt đầu từ {fmtDay(cur.startDay)}
                 </div>
               ) : cur.days !== undefined ? (
                 <div className="mt-1 text-sm font-medium text-brand-700 tabular-nums">
@@ -871,81 +883,5 @@ function MemberRow({
         {detailText && <span className="mt-1 text-xs text-stone-600 tabular-nums">{detailText}</span>}
       </span>
     </button>
-  );
-}
-
-function QuickMemberModal({
-  initialQuery,
-  onCreated,
-  onClose,
-}: {
-  initialQuery: string;
-  onCreated: (c: Customer) => void;
-  onClose: () => void;
-}) {
-  const settings = useSettings();
-  const levels = settings.memberLevels ?? [];
-  const looksLikePhone = /^\d{8,11}$/.test(initialQuery.replace(/\s+/g, ''));
-  const [name, setName] = useState(looksLikePhone ? '' : initialQuery);
-  const [phone, setPhone] = useState(looksLikePhone ? initialQuery.replace(/\s+/g, '') : '');
-  const [level, setLevel] = useState(levels[0] ?? '');
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    if (!name.trim()) return toast('Chưa nhập tên hội viên', 'error');
-    if (busy) return;
-    setBusy(true);
-    try {
-      const c = await createCustomer(name, phone, { level: level || undefined });
-      toast(`Đã thêm hội viên ${c.name}`);
-      onCreated(c);
-    } catch (e) {
-      toastError(e);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title="Thêm hội viên"
-      onClose={onClose}
-      footer={
-        <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void save()}>
-          Lưu
-        </button>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Field label="Tên hội viên">
-          <input
-            className="input"
-            autoFocus={!looksLikePhone}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-        <Field label="Số điện thoại (không bắt buộc)">
-          <input
-            className="input"
-            inputMode="tel"
-            autoFocus={looksLikePhone}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-        </Field>
-        {levels.length > 0 && (
-          <Field label="Cấp độ">
-            <select className="input" value={level} onChange={(e) => setLevel(e.target.value)}>
-              <option value="">Không có</option>
-              {levels.map((lvl) => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-      </div>
-    </Modal>
   );
 }

@@ -15,6 +15,7 @@ import { db, type Settings } from './db/schema';
 import { backfillSampleImages } from './db/seed';
 import { CustomersPage } from './features/customers/CustomersPage';
 import { FrontDeskPage } from './features/frontdesk/FrontDeskPage';
+import { HandoverPage } from './features/handover/HandoverPage';
 import { InventoryPage } from './features/inventory/InventoryPage';
 import { KitchenJoinPage } from './features/kitchen/KitchenJoinPage';
 import { KitchenPage } from './features/kitchen/KitchenPage';
@@ -129,7 +130,8 @@ function AuthenticatedApp({ settings, publicRoutes }: { settings: Settings; publ
         {publicRoutes}
         <Route path="dang-nhap" element={<Navigate to="/" replace />} />
         <Route element={<Shell />}>
-          <Route index element={<PosPage />} />
+          <Route index element={settings.businessType === 'gym' ? <Navigate to="/le-tan" replace /> : <PosPage />} />
+          <Route path="ban-hang" element={<PosPage />} />
           <Route
             path="le-tan"
             element={settings.businessType === 'gym' ? <FrontDeskPage /> : <Navigate to="/" replace />}
@@ -149,6 +151,10 @@ function AuthenticatedApp({ settings, publicRoutes }: { settings: Settings; publ
           <Route path="tables" element={<TablesPage />} />
           <Route path="cash" element={guard(<CashPage />)} />
           <Route path="ca" element={guard(<ShiftPage />)} />
+          <Route
+            path="chot-so"
+            element={settings.businessType === 'gym' ? guard(<HandoverPage />) : <Navigate to="/" replace />}
+          />
           <Route path="backup" element={guard(<BackupPage />)} />
           <Route path="tai-khoan" element={guard(<AccountPage />)} />
           <Route path="hien-thi" element={guard(<DisplayPage />)} />

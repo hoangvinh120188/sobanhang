@@ -6,6 +6,7 @@ import { collectDebt } from './debt';
 import { cashSuggestions, fmt, parseMoney } from './money';
 import { calcTotals, cancelOrder, payOrder, saveOpenOrder } from './order';
 import { summarize } from './report';
+import { openShift } from './shift';
 import { adjustStock, createPurchase } from './stock';
 import { stamp, stripDiacritics } from './util';
 import { buildVietQR, crc16, sanitizeMemo } from './vietqr';
@@ -289,6 +290,7 @@ describe('sao lưu', () => {
       birthday: '2000-05-10',
     };
     await db.customers.add(member);
+    await openShift(0);
     await payOrder(
       {
         items: [item(plan, 1)],
@@ -300,7 +302,7 @@ describe('sao lưu', () => {
     );
 
     const before = await exportBackup();
-    expect(before.schemaVersion).toBe(5);
+    expect(before.schemaVersion).toBe(6);
     expect(before.data.memberships).toHaveLength(1);
 
     await db.delete();

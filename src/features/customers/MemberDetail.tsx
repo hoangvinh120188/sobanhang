@@ -27,6 +27,7 @@ import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Field, MoneyInput } from '../../ui/inputs';
 import { Modal } from '../../ui/Modal';
+import { NeedShiftBanner, useNeedsShiftForGym } from '../../ui/NeedShiftBanner';
 import { useCart } from '../pos/cartStore';
 import { PrintModal } from '../pos/PrintModal';
 
@@ -65,6 +66,7 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
   );
   const [amount, setAmount] = useState(0);
   const [showCard, setShowCard] = useState(false);
+  const needsShift = useNeedsShiftForGym();
   if (!customer) return null;
 
   const today = dayKey(Date.now());
@@ -101,7 +103,7 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
     cart.clear();
     cart.setCustomer({ id: customer.id, name: customer.name });
     onClose();
-    navigate('/');
+    navigate(settings.businessType === 'gym' ? '/ban-hang' : '/');
   };
 
   const handlePause = async (m: Membership) => {
@@ -486,7 +488,12 @@ export function MemberDetail({ customerId, onClose }: { customerId: string; onCl
                     Trả hết
                   </button>
                 </div>
-                <button className="btn-primary mt-2 w-full" disabled={amount <= 0} onClick={() => void collect()}>
+                <NeedShiftBanner className="mt-2" />
+                <button
+                  className="btn-primary mt-2 w-full"
+                  disabled={amount <= 0 || needsShift}
+                  onClick={() => void collect()}
+                >
                   Xác nhận đã thu {amount > 0 ? vnd(amount) : ''}
                 </button>
               </div>

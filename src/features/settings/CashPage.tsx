@@ -3,12 +3,15 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSettings } from '../../db/hooks';
 import { db, expenseCategoriesOf, type CashEntry } from '../../db/schema';
+import { deleteCashEntry, getLockAt, restoreCashEntry } from '../../domain/handover';
 import { vnd } from '../../domain/money';
-import { fmtDateTime, stamp } from '../../domain/util';
-import { confirmDialog, toast } from '../../ui/dialogs';
+import { addCashEntry } from '../../domain/shiftGuard';
+import { fmtDateTime } from '../../domain/util';
+import { confirmDialog, toast, toastError } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Empty, Field, MoneyInput } from '../../ui/inputs';
 import { Page } from '../../ui/Layout';
+import { NeedShiftBanner, useNeedsShiftForGym } from '../../ui/NeedShiftBanner';
 
 export function CashPage() {
   const settings = useSettings();
@@ -21,48 +24,63 @@ export function CashPage() {
   const entries = useLiveQuery(async () =>
     (await db.cashEntries.orderBy('at').reverse().limit(100).toArray()).filter((e) => !e.deletedAt),
   );
+  const lockAt = useLiveQuery(() => getLockAt(), []) ?? 0;
   const [type, setType] = useState<CashEntry['type']>('out');
   const [category, setCategory] = useState<string>(defaultCategory);
   const [paidFrom, setPaidFrom] = useState<'drawer' | 'outside'>('drawer');
   const [amount, setAmount] = useState(0);
   const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const needsShift = useNeedsShiftForGym();
 
   const activeCategory = categories.includes(category) ? category : defaultCategory;
+  const affectsDrawer = type === 'in' || paidFrom !== 'outside';
+  const blockedByShift = needsShift && affectsDrawer;
 
   const add = async () => {
+    if (busy) return;
     if (amount <= 0) return toast('Chưa nhập số tiền', 'error');
-    const at = Date.now();
-    await db.cashEntries.add({
-      ...stamp(at),
-      type,
-      amount,
-      note: note.trim(),
-      at,
-      ...(type === 'out' ? { category: activeCategory, paidFrom } : {}),
-    });
-    setAmount(0);
-    setNote('');
-    if (type === 'out') {
-      setCategory(defaultCategory);
-      setPaidFrom('drawer');
+    setBusy(true);
+    try {
+      await addCashEntry({
+        type,
+        amount,
+        note,
+        ...(type === 'out' ? { category: activeCategory, paidFrom } : {}),
+      });
+      setAmount(0);
+      setNote('');
+      if (type === 'out') {
+        setCategory(defaultCategory);
+        setPaidFrom('drawer');
+      }
+      toast('Đã ghi');
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(false);
     }
-    toast('Đã ghi');
   };
 
   const remove = async (e: CashEntry) => {
     if (!(await confirmDialog({ title: 'Xóa khoản này?', okText: 'Xóa', danger: true }))) return;
-    await db.cashEntries.update(e.id, { deletedAt: Date.now(), updatedAt: Date.now() });
-    const name = e.note || (e.type === 'out' ? e.category?.trim() || `Chi ${vnd(e.amount)}` : `Thu ${vnd(e.amount)}`);
-    toast(`Đã xóa “${name}”`, 'ok', {
-      label: 'Hoàn tác',
-      run: async () => {
-        await db.cashEntries.update(e.id, { deletedAt: undefined, updatedAt: Date.now() });
-      },
-    });
+    try {
+      await deleteCashEntry(e.id);
+      const name = e.note || (e.type === 'out' ? e.category?.trim() || `Chi ${vnd(e.amount)}` : `Thu ${vnd(e.amount)}`);
+      toast(`Đã xóa “${name}”`, 'ok', {
+        label: 'Hoàn tác',
+        run: async () => {
+          await restoreCashEntry(e.id);
+        },
+      });
+    } catch (err) {
+      toastError(err);
+    }
   };
 
   return (
     <Page title="Thu chi khác" back="/more">
+      <NeedShiftBanner show={affectsDrawer} className="mb-3" />
       <div className="card flex flex-col gap-3 p-4">
         <div className="flex gap-2">
           {(['out', 'in'] as const).map((t) => (
@@ -142,7 +160,7 @@ export function CashPage() {
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        <button type="button" className="btn-primary" onClick={add}>
+        <button type="button" className="btn-primary" disabled={busy || blockedByShift} onClick={add}>
           Ghi lại
         </button>
       </div>
@@ -174,9 +192,13 @@ export function CashPage() {
               {e.type === 'out' ? '-' : '+'}
               {vnd(e.amount)}
             </span>
-            <button type="button" className="btn-icon" onClick={() => remove(e)} aria-label="Xóa">
-              <Icon name="trash" size={18} />
-            </button>
+            {e.at <= lockAt ? (
+              <span className="shrink-0 px-2 text-xs text-stone-500">Đã chốt sổ</span>
+            ) : (
+              <button type="button" className="btn-icon" onClick={() => remove(e)} aria-label="Xóa">
+                <Icon name="trash" size={18} />
+              </button>
+            )}
           </div>
         ))}
       </div>

@@ -12,9 +12,8 @@ export function navItems(modules: Modules, businessType?: BusinessType): NavItem
   if (businessType === 'gym') {
     return [
       { to: '/le-tan', label: 'Lễ tân', icon: 'check' },
-      { to: '/', label: 'Bán hàng', icon: 'cart' },
-      { to: '/orders', label: 'Đơn hàng', icon: 'receipt' },
       { to: '/customers', label: 'Hội viên', icon: 'users' },
+      { to: '/ban-hang', label: 'Bán hàng', icon: 'cart' },
       { to: '/more', label: 'Thêm', icon: 'menu' },
     ];
   }

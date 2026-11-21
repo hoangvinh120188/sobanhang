@@ -10,26 +10,39 @@ import { Field, MoneyInput, readImage, Toggle } from '../../ui/inputs';
 import { Modal } from '../../ui/Modal';
 import { BarcodeScanner, scannerSupported } from '../pos/BarcodeScanner';
 
-export function ProductForm({ product, onClose }: { product?: Product; onClose: () => void }) {
+export function ProductForm({
+  product,
+  defaultIsPlan = false,
+  onClose,
+}: {
+  product?: Product;
+  defaultIsPlan?: boolean;
+  onClose: () => void;
+}) {
   const settings = useSettings();
   const categories = useCategories() ?? [];
   const groups = useModifierGroups() ?? [];
   const defaultUnit = settings.businessType === 'retail' ? 'cái' : settings.businessType === 'gym' ? 'chai' : 'ly';
-  const showPlanOption = settings.businessType === 'gym' || !!product?.plan;
+  const showPlanOption = settings.businessType === 'gym' || !!product?.plan || defaultIsPlan;
   const memberLevels = settings.memberLevels ?? [];
+  const planCatId =
+    !product && defaultIsPlan
+      ? (categories.find((c) => c.name.toLowerCase().includes('gói'))?.id ?? '')
+      : '';
+  const initialIsPlan = !!product?.plan || defaultIsPlan;
   const [f, setF] = useState({
     name: product?.name ?? '',
     price: product?.price ?? 0,
     cost: product?.cost ?? 0,
-    categoryId: product?.categoryId ?? '',
-    unit: product?.unit ?? defaultUnit,
+    categoryId: product?.categoryId ?? planCatId,
+    unit: product?.unit ?? (initialIsPlan ? 'gói' : defaultUnit),
     barcode: product?.barcode ?? '',
-    trackStock: product?.plan ? false : (product?.trackStock ?? settings.modules.stock),
+    trackStock: initialIsPlan ? false : (product?.trackStock ?? settings.modules.stock),
     stock: 0,
     lowStock: product?.lowStock ?? 0,
     image: product?.image ?? '',
     modifierGroupIds: product?.modifierGroupIds ?? [],
-    isPlan: !!product?.plan,
+    isPlan: initialIsPlan,
     planUnit: (product?.plan?.days ? 'days' : 'months') as 'months' | 'days',
     planDays: String(product?.plan?.days ?? 1),
     planMonths: String(product?.plan?.months || 1),
@@ -140,7 +153,15 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
   return (
     <>
       <Modal
-        title={product ? 'Sửa hàng hóa' : 'Thêm hàng hóa'}
+        title={
+          f.isPlan
+            ? product
+              ? 'Sửa gói hội viên'
+              : 'Thêm gói hội viên'
+            : product
+              ? 'Sửa hàng hóa'
+              : 'Thêm hàng hóa'
+        }
         onClose={onClose}
         footer={
           <div className="flex gap-2">
@@ -156,13 +177,13 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
         }
       >
         <div className="flex flex-col gap-3">
-          <Field label="Tên">
+          <Field label={f.isPlan ? 'Tên gói' : 'Tên'}>
             <input
               className="input"
               autoFocus={!product}
               value={f.name}
               onChange={(e) => set('name', e.target.value)}
-              placeholder="Ví dụ: Cà phê sữa"
+              placeholder={f.isPlan ? 'Ví dụ: Gói 1 tháng' : 'Ví dụ: Cà phê sữa'}
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">

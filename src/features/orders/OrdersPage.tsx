@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { kitchenSend } from '../../cloud/kitchenLink';
 import { useSettings } from '../../db/hooks';
 import { db, type Order, type OrderStatus } from '../../db/schema';
+import { getLockAt } from '../../domain/handover';
 import { vnd } from '../../domain/money';
 import { cancelOrder, lineTotal, PAYMENT_LABELS } from '../../domain/order';
 import { orderPhase } from '../../domain/orderState';
@@ -101,9 +102,12 @@ export function OrdersPage() {
 function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => void }) {
   const settings = useSettings();
   const order = useLiveQuery(() => db.orders.get(orderId), [orderId]);
+  const lockAt = useLiveQuery(() => getLockAt(), []) ?? 0;
   const [printing, setPrinting] = useState<Order | null>(null);
   const navigate = useNavigate();
   if (!order) return null;
+
+  const isLocked = order.status === 'paid' && order.paidAt !== undefined && order.paidAt <= lockAt;
 
   const cancel = async () => {
     const ok = await confirmDialog({
@@ -134,9 +138,10 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
 
   const reopen = async () => {
     const cart = useCart.getState();
+    const posPath = settings.businessType === 'gym' ? '/ban-hang' : '/';
     // Đơn này đang mở sẵn ở màn bán: giữ nguyên các món vừa sửa
     if (cart.orderId === order.id) {
-      navigate('/');
+      navigate(posPath);
       return;
     }
     if (cart.items.length > 0 && cart.dirty) {
@@ -149,7 +154,7 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
       if (!ok) return;
     }
     cart.load(order);
-    navigate('/');
+    navigate(posPath);
   };
 
   return (
@@ -158,12 +163,13 @@ function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => voi
         title={`Đơn ${order.code}`}
         onClose={onClose}
         footer={
-          <div className="flex gap-2">
-            {order.status !== 'cancelled' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {order.status !== 'cancelled' && !isLocked && (
               <button className="btn-secondary text-red-600" onClick={cancel}>
                 Huỷ đơn
               </button>
             )}
+            {isLocked && <span className="px-2 text-xs text-stone-500">Đã chốt sổ</span>}
             {order.status === 'open' && (
               <button className="btn-primary flex-1" onClick={reopen}>
                 Bán tiếp

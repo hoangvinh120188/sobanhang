@@ -1,4 +1,4 @@
-import type { Settings, Shift, ShiftSummary } from '../db/schema';
+import type { Handover, Settings, Shift, ShiftSummary } from '../db/schema';
 import { fmt, vnd } from '../domain/money';
 import { monthRange, type MonthReport } from '../domain/report';
 import type { CategoryAmount } from '../domain/shift';
@@ -346,6 +346,94 @@ export async function renderMonthReport(
         });
       }
     }
+  }
+
+  c.space(14);
+  c.textLines(`Sổ Bán Hàng · Xuất lúc ${fmtDateTime(Date.now())}`, { px: 18, color: '#78716c' });
+  return c.crop();
+}
+
+export interface RenderHandoverReportInput {
+  handover: Handover;
+  drawerExpensesByCategory: CategoryAmount[];
+  settings: Pick<Settings, 'shopName' | 'address' | 'phone'>;
+}
+
+/** Tên file ảnh phiếu chốt sổ dạng chot-so-YYYYMMDD-HHmm.png. */
+export function handoverReportFilename(at: number): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  const d = new Date(at);
+  return `chot-so-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
+}
+
+/** Vẽ ảnh phiếu chốt sổ giao tiền để nhân viên gửi Zalo cho chủ tiệm. */
+export async function renderHandoverReport(input: RenderHandoverReportInput): Promise<HTMLCanvasElement> {
+  const { handover, drawerExpensesByCategory, settings } = input;
+  const { summary } = handover;
+  const c = createReportCanvas();
+
+  if (settings.shopName) {
+    c.textLines(settings.shopName, { px: 24, weight: '600', color: '#44403c' });
+    c.space(4);
+  }
+  c.textLines('PHIẾU CHỐT SỔ GIAO TIỀN', { px: 34, weight: '700', color: '#1c1917' });
+  c.space(8);
+  if (handover.deletedAt) {
+    c.textLines('TRẠNG THÁI: ĐÃ HỦY', { px: 22, weight: '700', color: '#dc2626' });
+    c.space(4);
+  }
+  c.textLines(`Người chốt: ${handover.staffName?.trim() || 'Chưa ghi'}`, { px: 22, color: '#44403c' });
+  c.textLines(`Từ: ${fmtDateTime(handover.fromAt)}`, { px: 21, color: '#57534e' });
+  c.textLines(`Đến: ${fmtDateTime(handover.closedAt)}`, { px: 21, color: '#57534e' });
+  c.textLines(`Số ca gom: ${fmt(summary.shiftCount)} ca · ${fmt(summary.orderCount)} đơn`, { px: 21, color: '#57534e' });
+
+  c.section('TIỀN MẶT TRONG KỲ');
+  c.row('Tiền mặt bán được', vnd(summary.cashSales));
+  c.row('Thu nợ', vnd(summary.debtCollected));
+  c.row('Thu khác', vnd(summary.cashIn));
+  c.row('Chi từ két', summary.cashOut > 0 ? `-${vnd(summary.cashOut)}` : vnd(0));
+  for (const item of drawerExpensesByCategory) {
+    c.row(`• ${item.category}`, `-${vnd(item.amount)}`, {
+      px: 21,
+      leftColor: '#57534e',
+      color: '#57534e',
+      indent: 18,
+    });
+  }
+  if (summary.cashRefunds > 0) {
+    c.row('Hoàn tiền hủy đơn', `-${vnd(summary.cashRefunds)}`);
+  }
+  const diffText =
+    summary.shiftDiff > 0
+      ? `Thừa ${vnd(summary.shiftDiff)}`
+      : summary.shiftDiff < 0
+        ? `Thiếu ${vnd(-summary.shiftDiff)}`
+        : 'Khớp';
+  const diffColor = summary.shiftDiff > 0 ? '#047857' : summary.shiftDiff < 0 ? '#dc2626' : '#44403c';
+  c.row('Chênh lệch khi chốt các ca', diffText, { color: diffColor });
+
+  c.rule();
+  c.row('Tiền mặt trong két', vnd(handover.cashOnHand), { bold: true });
+
+  c.highlightBox('Giao chủ', vnd(handover.handedCash), {
+    bg: '#ecfdf5',
+    border: '#a7f3d0',
+    valueColor: '#047857',
+  });
+  c.highlightBox('Để lại két', vnd(handover.keptCash), {
+    bg: '#f5f5f4',
+    border: '#d6d3d1',
+    valueColor: '#1c1917',
+  });
+
+  c.section('ĐỐI CHIẾU & KHÁC');
+  c.row('Chuyển khoản (để đối chiếu)', vnd(summary.transferSales));
+  if (summary.outsidePaid > 0) {
+    c.row('Chủ trả ngoài (không trừ két)', vnd(summary.outsidePaid), { leftColor: '#57534e', color: '#57534e' });
+  }
+  if (handover.note) {
+    c.space(4);
+    c.textLines(`Ghi chú: ${handover.note}`, { px: 21, color: '#44403c' });
   }
 
   c.space(14);

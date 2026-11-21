@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { stripDiacritics } from '../domain/util';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export type BusinessType = 'cart' | 'cafe' | 'retail' | 'gym';
 
@@ -292,6 +292,31 @@ export interface Shift extends Base {
   staffName?: string;
 }
 
+export interface HandoverSummary {
+  shiftCount: number;
+  cashSales: number;
+  transferSales: number;
+  debtCollected: number;
+  cashIn: number;
+  cashOut: number;
+  cashRefunds: number;
+  outsidePaid: number;
+  shiftDiff: number;
+  orderCount: number;
+}
+
+export interface Handover extends Base {
+  fromAt: number;
+  closedAt: number;
+  staffName?: string;
+  cashOnHand: number;
+  handedCash: number;
+  keptCash: number;
+  summary: HandoverSummary;
+  shiftIds: string[];
+  note?: string;
+}
+
 export class ShopDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
   categories!: EntityTable<Category, 'id'>;
@@ -309,6 +334,7 @@ export class ShopDB extends Dexie {
   memberships!: EntityTable<Membership, 'id'>;
   checkIns!: EntityTable<CheckIn, 'id'>;
   trainers!: EntityTable<Trainer, 'id'>;
+  handovers!: EntityTable<Handover, 'id'>;
 
   constructor(name = 'quanly-shop') {
     super(name);
@@ -341,6 +367,9 @@ export class ShopDB extends Dexie {
     this.version(5).stores({
       trainers: 'id',
     });
+    this.version(6).stores({
+      handovers: 'id, closedAt',
+    });
   }
 }
 
@@ -363,6 +392,7 @@ export const TABLE_NAMES = [
   'memberships',
   'checkIns',
   'trainers',
+  'handovers',
 ] as const;
 
 export const MODULE_PRESETS: Record<BusinessType, Modules> = {

@@ -3,7 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { startKitchenLink, useKitchenLink } from '../../cloud/kitchenLink';
 import { useCategories, useModifierGroups, useOpenOrders, useProducts, useSettings, useTrainers, useWaitingOrders } from '../../db/hooks';
-import { db, quickNotesForCategory, type Membership, type Order, type Product } from '../../db/schema';
+import {
+  db,
+  quickNotesForCategory,
+  type BusinessType,
+  type Membership,
+  type Order,
+  type Product,
+} from '../../db/schema';
 import { gymMemberSummary } from '../../domain/membership';
 import { fmt, vnd } from '../../domain/money';
 import { calcTotals } from '../../domain/order';
@@ -16,6 +23,7 @@ import { toast } from '../../ui/dialogs';
 import { Icon } from '../../ui/Icon';
 import { Empty, SearchBox } from '../../ui/inputs';
 import { Modal } from '../../ui/Modal';
+import { NeedShiftBanner } from '../../ui/NeedShiftBanner';
 import { BarcodeScanner, scannerSupported } from './BarcodeScanner';
 import { CartPanel } from './CartPanel';
 import { cartCount, useCart } from './cartStore';
@@ -26,6 +34,18 @@ import { OpenOrdersModal } from './OpenOrdersModal';
 import { PayModal } from './PayModal';
 import { ReceiptModal } from './ReceiptModal';
 import { WaitingModal } from './WaitingModal';
+
+type PosViewMode = 'grid' | 'list';
+
+function readPosView(type: BusinessType): PosViewMode {
+  const fallback: PosViewMode = type === 'retail' ? 'list' : 'grid';
+  try {
+    const saved = localStorage.getItem(`sbh.posView.${type}`);
+    return saved === 'list' || saved === 'grid' ? saved : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export function PosPage() {
   const settings = useSettings();
@@ -59,6 +79,21 @@ export function PosPage() {
   const [scanning, setScanning] = useState(false);
   const [receipt, setReceipt] = useState<Order | null>(null);
   const [showGuide, setShowGuide] = useState(() => !isGuideDone());
+  const [viewMode, setViewMode] = useState<PosViewMode>(() => readPosView(settings.businessType));
+
+  useEffect(() => {
+    setViewMode(readPosView(settings.businessType));
+  }, [settings.businessType]);
+
+  const toggleViewMode = () => {
+    const next: PosViewMode = viewMode === 'list' ? 'grid' : 'list';
+    setViewMode(next);
+    try {
+      localStorage.setItem(`sbh.posView.${settings.businessType}`, next);
+    } catch {
+      // Bỏ qua khi trình duyệt chặn lưu trữ cục bộ
+    }
+  };
 
   // Kiểm tra 1 lần khi vào trang: nếu giỏ giữ từ trước là đơn chờ đã đóng/xóa thì dọn về giỏ trống.
   useEffect(() => {
@@ -167,7 +202,14 @@ export function PosPage() {
   const openCount = openOrders.length;
   const waitingCount = waitingOrders.length;
   const showWaitingBtn = !!settings.modules.callNumber;
-  const showOpenBtn = !settings.modules.callNumber || settings.modules.tables;
+  const showOpenBtn = !!settings.modules.tables || openCount > 0;
+  const searchPlaceholder =
+    settings.businessType === 'retail'
+      ? 'Tìm hàng hoặc mã vạch'
+      : settings.businessType === 'gym'
+        ? 'Tìm gói, nước, dụng cụ'
+        : 'Tìm món';
+  const itemUnit = settings.businessType === 'retail' ? 'mặt hàng' : 'món';
   const today = useLiveQuery(async () => {
     const from = startOfDay(Date.now());
     const rows = await db.orders.where('paidAt').aboveOrEqual(from).toArray();
@@ -179,10 +221,16 @@ export function PosPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b border-stone-200 bg-white px-4 pt-3">
           <div className="flex items-center gap-2">
-            <SearchBox value={q} onChange={setQ} placeholder="Tìm món" onEnter={onSearchEnter} />
+            <SearchBox value={q} onChange={setQ} placeholder={searchPlaceholder} onEnter={onSearchEnter} />
             {settings.modules.barcode && scannerSupported() && (
-              <button className="btn-icon bg-stone-100" onClick={() => setScanning(true)} aria-label="Quét mã vạch">
-                <Icon name="scan" />
+              <button
+                type="button"
+                className="btn-secondary shrink-0 px-3"
+                onClick={() => setScanning(true)}
+                aria-label="Quét mã vạch"
+              >
+                <Icon name="scan" size={20} />
+                <span>Quét</span>
               </button>
             )}
             {showOpenBtn && (
@@ -230,7 +278,7 @@ export function PosPage() {
           )}
           <Link
             to="/reports"
-            className="card mt-3 flex min-h-11 items-center justify-between gap-3 px-4 py-2 transition-colors duration-150 hover:bg-stone-50"
+            className="mt-2 flex min-h-10 items-center justify-between gap-3 rounded-xl bg-stone-50 px-3 py-1.5 transition-colors duration-150 hover:bg-stone-100"
           >
             <span className="min-w-0 truncate text-sm text-stone-600">
               <span className="font-medium text-stone-900">Hôm nay</span>
@@ -238,7 +286,7 @@ export function PosPage() {
             </span>
             <span className="flex shrink-0 items-center gap-1">
               {today && today.orderCount > 0 ? (
-                <span className="text-lg font-semibold text-brand-700 tabular-nums">{vnd(today.revenue)}</span>
+                <span className="text-base font-semibold text-brand-700 tabular-nums">{vnd(today.revenue)}</span>
               ) : today ? (
                 <span className="text-sm text-stone-600">Chưa bán đơn nào</span>
               ) : null}
@@ -254,87 +302,151 @@ export function PosPage() {
               <Icon name="right" size={16} className="shrink-0 text-amber-700" />
             </Link>
           )}
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-3">
-            <button className={`chip ${cat === 'all' ? 'chip-on' : ''}`} onClick={() => setCat('all')}>
-              Tất cả
+          <div className="flex items-center gap-2 py-2.5">
+            <div className="no-scrollbar -ml-4 flex min-w-0 flex-1 gap-2 overflow-x-auto pr-1 pl-4">
+              <button className={`chip min-h-11 ${cat === 'all' ? 'chip-on' : ''}`} onClick={() => setCat('all')}>
+                Tất cả
+              </button>
+              {categories.map((c) => {
+                const active = cat === c.id;
+                const color = colorOf(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    className={`chip min-h-11 ${active ? 'chip-on' : `border-transparent ${color.bg} ${color.text}`}`}
+                    onClick={() => setCat(c.id)}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="btn-secondary min-h-11 shrink-0 px-3 text-sm"
+              onClick={toggleViewMode}
+              aria-label={viewMode === 'list' ? 'Chuyển sang dạng ô vuông' : 'Chuyển sang dạng danh sách'}
+            >
+              <Icon name={viewMode === 'list' ? 'box' : 'menu'} size={18} />
+              <span>{viewMode === 'list' ? 'Ô vuông' : 'Danh sách'}</span>
             </button>
-            {categories.map((c) => {
-              const active = cat === c.id;
-              const color = colorOf(c.id);
-              return (
-                <button
-                  key={c.id}
-                  className={`chip ${active ? 'chip-on' : `border-transparent ${color.bg} ${color.text}`}`}
-                  onClick={() => setCat(c.id)}
-                >
-                  {c.name}
-                </button>
-              );
-            })}
           </div>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <NeedShiftBanner className="mb-3" />
           {products && products.length === 0 && (
             <Empty>
-              Chưa có món nào để bán.
+              Chưa có {itemUnit} nào để bán.
               <br />
               <Link to="/products" className="btn-primary mt-4">
-                Thêm món đầu tiên
+                Thêm {itemUnit} đầu tiên
               </Link>
             </Empty>
           )}
-          {products && products.length > 0 && visible.length === 0 && <Empty>Không tìm thấy món phù hợp.</Empty>}
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]">
-            {visible.map((p) => {
-              const inCart = qtyByProduct.get(p.id) ?? 0;
-              const out = p.trackStock && p.stock <= 0;
-              const color = colorOf(p.categoryId);
-              const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => tap(p)}
-                  className={`card relative flex min-w-0 flex-col text-left transition-[transform,background-color] duration-150 hover:bg-stone-50 active:scale-[0.98] ${inCart ? 'border-brand-600 ring-2 ring-brand-600' : ''}`}
-                >
-                  {p.image ? (
-                    <img
-                      src={p.image}
-                      alt=""
-                      className={`aspect-square w-full shrink-0 rounded-t-2xl object-cover ${out ? 'opacity-50' : ''}`}
-                    />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className={`flex aspect-square w-full shrink-0 items-center justify-center rounded-t-2xl text-[2rem] leading-none font-semibold ${color.bg} ${color.text} ${out ? 'opacity-50' : ''}`}
-                    >
-                      {initial}
-                    </span>
-                  )}
-                  <span className="flex flex-1 flex-col p-2.5 sm:p-3">
-                    <span className="line-clamp-2 flex-1 text-sm leading-tight font-medium text-stone-900 sm:text-base">
-                      {p.name}
-                    </span>
-                    <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5">
-                      <span className="text-sm font-medium text-stone-900 tabular-nums sm:text-base">
-                        {vnd(p.price)}
+          {products && products.length > 0 && visible.length === 0 && (
+            <Empty>Không tìm thấy {itemUnit} phù hợp.</Empty>
+          )}
+          {visible.length > 0 && viewMode === 'list' && (
+            <div className="card divide-y divide-stone-100 overflow-hidden">
+              {visible.map((p) => {
+                const inCart = qtyByProduct.get(p.id) ?? 0;
+                const out = p.trackStock && p.stock <= 0;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => tap(p)}
+                    className={`flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left transition-colors duration-150 hover:bg-stone-50 active:bg-stone-100 ${
+                      inCart ? 'bg-brand-50/60' : ''
+                    }`}
+                  >
+                    {p.image && (
+                      <img
+                        src={p.image}
+                        alt=""
+                        className={`h-10 w-10 shrink-0 rounded-xl object-cover ${out ? 'opacity-50' : ''}`}
+                      />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 block text-sm leading-snug font-medium text-stone-900 sm:text-base">
+                        {p.name}
                       </span>
                       {p.trackStock && (
-                        <span className={`text-xs tabular-nums ${out ? 'font-medium text-red-600' : 'text-stone-500'}`}>
+                        <span
+                          className={`mt-0.5 block text-xs tabular-nums ${out ? 'font-medium text-red-600' : 'text-stone-500'}`}
+                        >
                           {out ? 'Hết' : `Còn ${fmt(p.stock)}`}
                         </span>
                       )}
                     </span>
-                  </span>
-                  {inCart > 0 && (
-                    <span className="absolute -top-2 -right-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-brand-600 px-2 text-sm font-medium text-white ring-2 ring-white tabular-nums">
-                      {inCart}
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="text-sm font-semibold text-stone-900 tabular-nums sm:text-base">
+                        {vnd(p.price)}
+                      </span>
+                      {inCart > 0 && (
+                        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-medium text-white tabular-nums">
+                          {inCart}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {visible.length > 0 && viewMode === 'grid' && (
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]">
+              {visible.map((p) => {
+                const inCart = qtyByProduct.get(p.id) ?? 0;
+                const out = p.trackStock && p.stock <= 0;
+                const color = colorOf(p.categoryId);
+                const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => tap(p)}
+                    className={`card relative flex min-w-0 flex-col text-left transition-[transform,background-color] duration-150 hover:bg-stone-50 active:scale-[0.98] ${inCart ? 'border-brand-600 ring-2 ring-brand-600' : ''}`}
+                  >
+                    {p.image ? (
+                      <img
+                        src={p.image}
+                        alt=""
+                        className={`aspect-square w-full shrink-0 rounded-t-2xl object-cover ${out ? 'opacity-50' : ''}`}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        className={`flex aspect-square w-full shrink-0 items-center justify-center rounded-t-2xl text-[2rem] leading-none font-semibold ${color.bg} ${color.text} ${out ? 'opacity-50' : ''}`}
+                      >
+                        {initial}
+                      </span>
+                    )}
+                    <span className="flex flex-1 flex-col p-2.5 sm:p-3">
+                      <span className="line-clamp-2 flex-1 text-sm leading-tight font-medium text-stone-900 sm:text-base">
+                        {p.name}
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5">
+                        <span className="text-sm font-medium text-stone-900 tabular-nums sm:text-base">
+                          {vnd(p.price)}
+                        </span>
+                        {p.trackStock && (
+                          <span className={`text-xs tabular-nums ${out ? 'font-medium text-red-600' : 'text-stone-500'}`}>
+                            {out ? 'Hết' : `Còn ${fmt(p.stock)}`}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {inCart > 0 && (
+                      <span className="absolute -top-2 -right-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-brand-600 px-2 text-sm font-medium text-white ring-2 ring-white tabular-nums">
+                        {inCart}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Điện thoại: thanh tóm tắt đơn ở đáy */}
@@ -342,7 +454,7 @@ export function PosPage() {
           <div className="bottom-bar lg:hidden">
             <button className="btn-primary btn-lg w-full justify-between" onClick={() => setShowCart(true)}>
               <span className="flex items-center gap-2">
-                <Icon name="cart" /> {count} món
+                <Icon name="cart" /> {count} {itemUnit}
               </span>
               <span className="font-semibold tabular-nums">{vnd(totals.total)}</span>
             </button>
